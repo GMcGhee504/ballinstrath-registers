@@ -3,15 +3,18 @@
 A proof of concept for a school registration system for a Scottish independent school (P1 to S6, with boarders).
 It uses an invented school, Ballinstrath School, with invented pupils and staff. No real school data is used.
 
-## Status: recovering the full app
+## How the code is organised
 
-The live demo was extended in another chat by editing the finished page directly, so that work had no source code.
-This repository is bringing it all back into proper source:
+The live demo was extended in another chat by editing the finished page directly, so that work never had separate source files.
+On 10 December 2026 the whole app was recovered from the published page, losslessly:
 
-- `src/` holds the source for phases 1 to 5 (registers, attendance follow-up, day sheet, boarding and fire roll calls, reports), plus the grouped side menu.
-- `reference/live-2026-12-10.html` is an untouched copy of the live page as published on 10 December 2026. It is the master reference for features still to be recovered: families and contacts, sets and subject choices, lunches, report writing, parents' evenings, the parent portal, roles and permissions, branding, the end-of-year rollover, data retention and subject access, and the guided tour.
+- `src/app.js` is the app's program exactly as it was published (React is bundled inside it). Its JSX appears as `r.jsx(...)` calls.
+- `src/app.css` is the app's stylesheet.
+- `reference/live-2026-12-10.html` is an untouched copy of the published page. The build was checked against it: all 19 pages have identical text and identical screenshots.
 
-Each area is rebuilt in `src/`, checked against the reference copy, tested, and committed here.
+Commit d97bd88 holds a clean TypeScript rewrite of phases 1 to 5 (with 45 tests). It is a guide for moving areas of `src/app.js` back into tidy TypeScript modules over time.
+
+When publishing, keep the page's `downloads` and `sample` capabilities: they save files and suggest report comments.
 
 ## Commands
 
