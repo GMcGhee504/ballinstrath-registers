@@ -22553,6 +22553,92 @@ const Pa = "school-register-poc:user",
     { id: "access", label: "Access", needs: "setup" },
     { id: "branding", label: "Branding", needs: "branding" },
   ];
+/* ===== Side menu (added December 2026) =====
+   Pages grouped by what people are doing. A group with nothing the person can use is hidden. */
+const MENU_GROUPS = [
+  { heading: null, items: ["overview"] },
+  { heading: "Today", items: ["registers", "office", "day-sheet", "kitchen"] },
+  { heading: "Teaching", items: ["writing", "evening", "sets"] },
+  { heading: "Boarding and safety", items: ["castle", "fire"] },
+  { heading: null, items: ["reports"] },
+  { heading: "People", items: ["pupils", "families", "roll", "groups", "staff"] },
+  { heading: "School settings", items: ["school-setup", "access", "branding", "portal", "data"] },
+];
+function SideBrand({ name }) {
+  return r.jsxs("a", {
+    className: "side-brand",
+    href: "#overview",
+    children: [
+      r.jsx("span", { className: "crest", "aria-hidden": "true", children: name[0] }),
+      r.jsxs("span", {
+        className: "brand-text",
+        children: [
+          r.jsx("span", { className: "brand-name", children: name }),
+          r.jsx("span", { className: "brand-sub", children: "Registers" }),
+        ],
+      }),
+    ],
+  });
+}
+function SideNav({ pages, current, user, onSwitchUser }) {
+  const allowed = new Set(pages.map((x) => x.id));
+  const label = (id) => pages.find((x) => x.id === id).label;
+  const groups = MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((id) => allowed.has(id)) })).filter((g) => g.items.length);
+  /* Anything not placed in a group still appears, at the end */
+  const placed = new Set(MENU_GROUPS.flatMap((g) => g.items));
+  const rest = pages.filter((x) => !placed.has(x.id)).map((x) => x.id);
+  if (rest.length) groups.push({ heading: "More", items: rest });
+  return r.jsxs(r.Fragment, {
+    children: [
+      r.jsx("nav", {
+        className: "side-nav",
+        "aria-label": "Main",
+        children: groups.map((g, gi) =>
+          r.jsxs(
+            "div",
+            {
+              className: "nav-section",
+              children: [
+                g.heading && r.jsx("div", { className: "nav-heading", children: g.heading }),
+                r.jsx("ul", {
+                  children: g.items.map((id) =>
+                    r.jsx(
+                      "li",
+                      {
+                        children: r.jsx("a", {
+                          href: `#${id}`,
+                          className: id === current ? "nav-item active" : "nav-item",
+                          "aria-current": id === current ? "page" : void 0,
+                          children: label(id),
+                        }),
+                      },
+                      id,
+                    ),
+                  ),
+                }),
+              ],
+            },
+            g.heading ?? `single-${gi}`,
+          ),
+        ),
+      }),
+      r.jsxs("div", {
+        className: "side-who",
+        children: [
+          r.jsx(rt, { name: `${user.firstName} ${user.lastName}`, small: !0 }),
+          r.jsxs("div", {
+            className: "side-who-text",
+            children: [
+              r.jsxs("div", { className: "who-name", children: [user.title, " ", user.lastName] }),
+              r.jsx("div", { className: "who-role", children: user.roles.map((x) => Ma[x]).join(", ") }),
+            ],
+          }),
+          r.jsx("button", { type: "button", className: "btn ghost small", onClick: onSwitchUser, children: "Switch user" }),
+        ],
+      }),
+    ],
+  });
+}
 function ld() {
   var o;
   const i = location.hash.replace("#", "");
@@ -22574,9 +22660,10 @@ function yh() {
     }),
     [f, p] = W.useState(ld),
     [m, h] = W.useState(null),
-    [tour, setTour] = W.useState(null);
+    [tour, setTour] = W.useState(null),
+    [menuOpen, setMenuOpen] = W.useState(!1);
   (W.useEffect(() => {
-    const x = () => p(ld());
+    const x = () => (p(ld()), setMenuOpen(!1));
     return (
       window.addEventListener("hashchange", x),
       () => window.removeEventListener("hashchange", x)
@@ -22643,86 +22730,35 @@ function yh() {
       ? Ra.filter((x) => (x.id === "fire" || (["registers", "sets"].includes(x.id) && O.roles.some((q) => q !== "kitchen"))) || (x.needs && g.can(x.needs)))
       : Ra.filter((x) => !x.needs || g.can(x.needs)),
     b = N.some((x) => x.id === f) ? f : N[0].id;
+  const sideNav = r.jsx(SideNav, { pages: N, current: b, user: O, onSwitchUser: () => T(null) });
   return r.jsx(Rd.Provider, {
     value: g,
     children: r.jsxs("div", {
-      className: "shell",
+      className: "layout",
       children: [
         r.jsx(IdleGuard, { minutes: tour != null ? 0 : i.idleMinutes ?? 10, onTimeout: () => T(null), warn: h }),
         tourEl,
-        r.jsx("header", {
-          className: "topbar",
-          children: r.jsxs("div", {
-            className: "topbar-inner",
-            children: [
-              r.jsxs("div", {
-                className: "brand",
-                children: [
-                  r.jsx("span", {
-                    className: "crest",
-                    "aria-hidden": "true",
-                    children: i.school.name[0],
-                  }),
-                  r.jsxs("div", {
-                    children: [
-                      r.jsx("div", {
-                        className: "brand-name",
-                        children: i.school.name,
-                      }),
-                      r.jsx("div", {
-                        className: "brand-sub",
-                        children: "Registers",
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              r.jsx("nav", {
-                className: "nav",
-                "aria-label": "Main",
-                children: N.map((x) =>
-                  r.jsx(
-                    "a",
-                    {
-                      href: `#${x.id}`,
-                      className: x.id === b ? "nav-link active" : "nav-link",
-                      "aria-current": x.id === b ? "page" : void 0,
-                      children: x.label,
-                    },
-                    x.id,
-                  ),
-                ),
-              }),
-              r.jsxs("div", {
-                className: "who",
-                children: [
-                  r.jsx(rt, {
-                    name: `${O.firstName} ${O.lastName}`,
-                    small: !0,
-                  }),
-                  r.jsxs("div", {
-                    className: "who-text",
-                    children: [
-                      r.jsxs("div", {
-                        className: "who-name",
-                        children: [O.title, " ", O.lastName],
-                      }),
-                      r.jsx("div", {
-                        className: "who-role",
-                        children: O.roles.map((x) => Ma[x]).join(", "),
-                      }),
-                    ],
-                  }),
-                  r.jsx("button", {
-                    type: "button",
-                    className: "btn ghost small",
-                    onClick: () => T(null),
-                    children: "Switch user",
-                  }),
-                ],
-              }),
-            ],
-          }),
+        r.jsxs("aside", {
+          className: "sidebar",
+          "aria-label": "Main menu",
+          children: [r.jsx(SideBrand, { name: i.school.name }), sideNav],
+        }),
+        r.jsxs("div", {
+          className: "content",
+          children: [
+        r.jsxs("header", {
+          className: "mobilebar",
+          children: [
+            r.jsx(SideBrand, { name: i.school.name }),
+            r.jsxs("button", {
+              type: "button",
+              className: "btn menu-button",
+              "aria-expanded": menuOpen,
+              "aria-controls": "mobile-menu",
+              onClick: () => setMenuOpen(!0),
+              children: [r.jsx("span", { className: "menu-icon", "aria-hidden": "true" }), "Menu"],
+            }),
+          ],
         }),
         i.school.demo &&
           r.jsx("div", {
@@ -22760,6 +22796,31 @@ function yh() {
             b === "branding" && r.jsx(BrandingPage, {}),
           ],
         }),
+          ],
+        }),
+        menuOpen &&
+          r.jsx("div", {
+            className: "drawer-backdrop",
+            onClick: () => setMenuOpen(!1),
+            children: r.jsxs("div", {
+              id: "mobile-menu",
+              className: "drawer",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": "Main menu",
+              onClick: (e) => e.stopPropagation(),
+              children: [
+                r.jsxs("div", {
+                  className: "drawer-head",
+                  children: [
+                    r.jsx(SideBrand, { name: i.school.name }),
+                    r.jsx("button", { type: "button", className: "btn ghost small", onClick: () => setMenuOpen(!1), children: "Close" }),
+                  ],
+                }),
+                sideNav,
+              ],
+            }),
+          }),
         m && r.jsx("div", { className: "toast", role: "status", children: m }),
       ],
     }),
