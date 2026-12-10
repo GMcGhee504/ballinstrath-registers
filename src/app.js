@@ -22580,7 +22580,17 @@ function SideBrand({ name }) {
     ],
   });
 }
-function SideNav({ pages, current, user, onSwitchUser }) {
+/* Which menu groups are open, remembered on this device. A group not yet set opens
+   only when it holds the current page. */
+const MENU_OPEN_KEY = "ballinstrath:menu-groups";
+function readMenuOpen() {
+  try {
+    return JSON.parse(localStorage.getItem(MENU_OPEN_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function SideNav({ pages, current, user, onSwitchUser, openGroups, setOpenGroups }) {
   const allowed = new Set(pages.map((x) => x.id));
   const label = (id) => pages.find((x) => x.id === id).label;
   const groups = MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((id) => allowed.has(id)) })).filter((g) => g.items.length);
@@ -22588,6 +22598,14 @@ function SideNav({ pages, current, user, onSwitchUser }) {
   const placed = new Set(MENU_GROUPS.flatMap((g) => g.items));
   const rest = pages.filter((x) => !placed.has(x.id)).map((x) => x.id);
   if (rest.length) groups.push({ heading: "More", items: rest });
+  const isOpen = (g) => !g.heading || (openGroups[g.heading] ?? g.items.includes(current));
+  const toggle = (g) => {
+    const next = { ...openGroups, [g.heading]: !isOpen(g) };
+    setOpenGroups(next);
+    try {
+      localStorage.setItem(MENU_OPEN_KEY, JSON.stringify(next));
+    } catch {}
+  };
   return r.jsxs(r.Fragment, {
     children: [
       r.jsx("nav", {
@@ -22597,10 +22615,23 @@ function SideNav({ pages, current, user, onSwitchUser }) {
           r.jsxs(
             "div",
             {
-              className: "nav-section",
+              className: isOpen(g) ? "nav-section" : "nav-section closed",
               children: [
-                g.heading && r.jsx("div", { className: "nav-heading", children: g.heading }),
-                r.jsx("ul", {
+                g.heading &&
+                  r.jsxs("button", {
+                    type: "button",
+                    className: "nav-heading",
+                    "aria-expanded": isOpen(g),
+                    "aria-controls": `menu-${gi}`,
+                    onClick: () => toggle(g),
+                    children: [
+                      r.jsx("span", { children: g.heading }),
+                      !isOpen(g) && g.items.includes(current) && r.jsx("span", { className: "nav-here", "aria-label": "contains this page" }),
+                      r.jsx("span", { className: "nav-chevron", "aria-hidden": "true" }),
+                    ],
+                  }),
+                isOpen(g) && r.jsx("ul", {
+                  id: `menu-${gi}`,
                   children: g.items.map((id) =>
                     r.jsx(
                       "li",
@@ -22661,7 +22692,8 @@ function yh() {
     [f, p] = W.useState(ld),
     [m, h] = W.useState(null),
     [tour, setTour] = W.useState(null),
-    [menuOpen, setMenuOpen] = W.useState(!1);
+    [menuOpen, setMenuOpen] = W.useState(!1),
+    [openGroups, setOpenGroups] = W.useState(readMenuOpen);
   (W.useEffect(() => {
     const x = () => (p(ld()), setMenuOpen(!1));
     return (
@@ -22730,7 +22762,7 @@ function yh() {
       ? Ra.filter((x) => (x.id === "fire" || (["registers", "sets"].includes(x.id) && O.roles.some((q) => q !== "kitchen"))) || (x.needs && g.can(x.needs)))
       : Ra.filter((x) => !x.needs || g.can(x.needs)),
     b = N.some((x) => x.id === f) ? f : N[0].id;
-  const sideNav = r.jsx(SideNav, { pages: N, current: b, user: O, onSwitchUser: () => T(null) });
+  const sideNav = r.jsx(SideNav, { pages: N, current: b, user: O, onSwitchUser: () => T(null), openGroups, setOpenGroups });
   return r.jsx(Rd.Provider, {
     value: g,
     children: r.jsxs("div", {
