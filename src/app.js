@@ -10240,7 +10240,7 @@ function addRoll(d) {
     peopleLog: out.peopleLog ?? [],
     rollovers: out.rollovers ?? [],
   };
-  return upgradePermissions(addBranding(addEvening(addReports(addLunches(addPrivacy(applyRollDates(out, todayStr())))))));
+  return addConcerns(upgradePermissions(addBranding(addEvening(addReports(addLunches(addPrivacy(applyRollDates(out, todayStr()))))))));
 }
 
 const LOGGED_FIELDS = [
@@ -12193,7 +12193,8 @@ function Sm({ group: i, date: o, session: u, onDone: c }) {
                     r.jsxs("div", {
                       className: "reg-name-block",
                       children: [
-                        r.jsxs("span", {
+                        r.jsxs(ProfileName, {
+                          pupil: V,
                           className: "reg-name",
                           children: [
                             V.firstName,
@@ -13819,7 +13820,7 @@ function Vm() {
   });
 }
 function Wm() {
-  const { data: i, can: o } = ge(),
+  const { data: i, can: o, openProfile: toProfile, user: __viewer } = ge(),
     { day: u } = bd(),
     [c, f] = W.useState(""),
     [p, m] = W.useState("all"),
@@ -13974,7 +13975,7 @@ function Wm() {
                           children: r.jsxs("button", {
                             type: "button",
                             className: "row-link",
-                            onClick: () => O(C.id),
+                            onClick: () => (canProfile(__viewer) ? toProfile(C.id) : O(C.id)),
                             children: [
                               r.jsx(rt, { name: ae(C), small: !0 }),
                               r.jsxs("span", {
@@ -22778,6 +22779,563 @@ function PortalFullScreen({ onClose: close, children }) {
   });
 }
 
+/* ===== Pupil profiles and concerns (added December 2026) =====
+   Every teacher can open a pupil's profile. Welfare-trained staff and Matron also see a
+   restricted chronology of concerns and notes, and can share a single note with a tutor.
+   Anyone who can open a profile can raise a welfare, behaviour or attendance concern; all
+   concerns go to the welfare team. People who raise concerns see only their own. */
+const PROFILE_ROLES = ["teacher", "office", "leader", "boarding", "welfare", "admin"];
+function canProfile(user) {
+  return !!user && user.roles.some((rl) => PROFILE_ROLES.includes(rl));
+}
+const CONCERN_KINDS = [
+  ["welfare", "Welfare"],
+  ["behaviour", "Behaviour"],
+  ["attendance", "Attendance"],
+];
+const CONCERN_STATUS = { open: ["New", "bad"], acknowledged: ["Being looked at", "warn"], closed: ["Closed", "neutral"] };
+const nowStamp = () => new Date().toISOString().slice(0, 19);
+function tutorOf(d, p) {
+  return (d.reportTutors ?? {})[p.groupId] || "";
+}
+function whenText(at) {
+  return at ? `${fmtDay(at.slice(0, 10))} at ${at.slice(11, 16)}` : "";
+}
+/* Sample concerns, notes and staff information so the demo has something to show */
+function addConcerns(d) {
+  if (d.concernsSeeded) return d;
+  const daysAgo = (n, t) => {
+    const x = new Date();
+    x.setDate(x.getDate() - n);
+    return `${Ve(x)}T${t}:00`;
+  };
+  const has = (id) => d.staff.some((s) => s.id === id);
+  const who = (id, fallback) => (has(id) ? id : fallback);
+  const senior = [...d.pupils].filter((p) => Ht.includes(p.year)).sort((a, b) => a.id.localeCompare(b.id));
+  const pick = (k) => senior[k % Math.max(1, senior.length)];
+  const welfareLead = who("gillian-carnegie", d.staff[0]?.id);
+  const entries = [];
+  const add = (e) => entries.push({ id: `wc${entries.length + 1}`, sharedWith: [], history: [], ...e });
+  const a = pick(7),
+    b = pick(19),
+    c = pick(33),
+    e = pick(51);
+  if (a) {
+    add({ pupilId: a.id, kind: "concern", category: "welfare", urgent: !1, status: "open", at: daysAgo(1, "11:20"), by: who("craig-milne", welfareLead), text: `${a.firstName} seemed withdrawn in Maths and said they hadn't had breakfast for a few days. Didn't want to talk about why.`, action: "Gave a snack from the department cupboard and said they could come and talk to me any time." });
+  }
+  if (b) {
+    add({ pupilId: b.id, kind: "concern", category: "behaviour", urgent: !1, status: "acknowledged", at: daysAgo(6, "14:05"), by: who("kirsty-lowson", welfareLead), text: `Repeated disruption in English this week. ${b.firstName} refused to move seat when asked and left the room without permission.`, action: "Spoke to them after the lesson.", history: [{ at: daysAgo(5, "09:10"), by: welfareLead, what: "Marked as being looked at" }] });
+  }
+  if (c) {
+    add({ pupilId: c.id, kind: "concern", category: "attendance", urgent: !1, status: "open", at: daysAgo(2, "09:40"), by: who("karen-mathieson", welfareLead), text: `Third Monday absence this half term, each reported as illness by phone.`, action: "" });
+  }
+  if (e) {
+    const tutor = tutorOf(d, e);
+    add({
+      pupilId: e.id,
+      kind: "note",
+      category: "welfare",
+      urgent: !1,
+      status: "closed",
+      at: daysAgo(5, "16:30"),
+      by: welfareLead,
+      text: `Met ${e.firstName} after a concern was raised. The family is going through a difficult time at home. Weekly check-ins with Matron agreed; ${e.firstName} knows where to come.`,
+      action: "",
+      sharedWith: tutor ? [{ staffId: tutor, at: daysAgo(5, "16:45"), by: welfareLead }] : [],
+    });
+  }
+  const ALERTS = [
+    "Asthma: blue inhaler in blazer pocket, spare in the medical room.",
+    "Nut allergy: EpiPen in bag and in the medical room. Check food in cookery and on trips.",
+    "Dyslexia: give printed copies of board notes. 25% extra time in tests.",
+    "Hearing loss in left ear: seat near the front, and face the class when speaking.",
+    "Type 1 diabetes: may need to test blood sugar or eat in lessons. Never send out alone if unwell.",
+    "ADHD: short instructions one at a time. A movement break helps.",
+  ];
+  const sorted = [...d.pupils].sort((x, y) => x.id.localeCompare(y.id));
+  const alertFor = {};
+  sorted.forEach((p, k) => {
+    if (k % 17 === 3) alertFor[p.id] = ALERTS[(k / 17) % ALERTS.length | 0];
+  });
+  return {
+    ...d,
+    concernsSeeded: !0,
+    welfareEntries: [...(d.welfareEntries ?? []), ...entries],
+    pupils: d.pupils.map((p) => (alertFor[p.id] && !p.staffAlerts ? { ...p, staffAlerts: alertFor[p.id] } : p)),
+  };
+}
+function changeEntry(update, id, fn) {
+  update((x) => ({ ...x, welfareEntries: (x.welfareEntries ?? []).map((e) => (e.id === id ? fn(e) : e)) }));
+}
+
+function ConcernForm({ pupil: p, onClose: close }) {
+  const { update, user, toast } = ge();
+  const [kind, setKind] = W.useState("welfare");
+  const [text, setText] = W.useState("");
+  const [action, setAction] = W.useState("");
+  const [urgent, setUrgent] = W.useState(!1);
+  const [err, setErr] = W.useState("");
+  const send = () => {
+    if (!text.trim()) return setErr("Describe what you saw or heard.");
+    update((x) => ({
+      ...x,
+      welfareEntries: [
+        ...(x.welfareEntries ?? []),
+        { id: `wc${Date.now()}`, pupilId: p.id, kind: "concern", category: kind, urgent, status: "open", at: nowStamp(), by: user.id, text: text.trim(), action: action.trim(), sharedWith: [], history: [] },
+      ],
+    }));
+    toast(urgent ? "Sent to the welfare team as urgent. Now tell the Child Protection Coordinator in person." : "Sent to the welfare team");
+    close();
+  };
+  return r.jsxs(Qt, {
+    title: `Raise a concern: ${ae(p)}`,
+    onClose: close,
+    footer: r.jsxs(r.Fragment, {
+      children: [
+        r.jsx("span", { className: "spacer" }),
+        r.jsx("button", { type: "button", className: "btn ghost", onClick: close, children: "Cancel" }),
+        r.jsx("button", { type: "button", className: urgent ? "btn danger" : "btn primary", onClick: send, children: "Send to the welfare team" }),
+      ],
+    }),
+    children: [
+      r.jsx("p", { className: "muted small-text", children: "This goes to the welfare-trained staff. Only they can read it. You can't change it once it's sent, so add anything new as a fresh concern." }),
+      r.jsxs("div", {
+        className: "field",
+        children: [
+          r.jsx("span", { className: "field-label", children: "What kind of concern?" }),
+          r.jsx("div", {
+            className: "segmented concern-kinds",
+            role: "group",
+            "aria-label": "Kind of concern",
+            children: CONCERN_KINDS.map(([k, l]) => r.jsx("button", { type: "button", className: kind === k ? "seg active" : "seg", "aria-pressed": kind === k, onClick: () => setKind(k), children: l }, k)),
+          }),
+        ],
+      }),
+      r.jsxs("label", {
+        className: "field",
+        children: [
+          r.jsx("span", { className: "field-label", children: "What did you see or hear?" }),
+          r.jsx("textarea", { id: "concern-text", rows: 5, value: text, placeholder: "Facts, in your own words. If the pupil told you something, write down what they said.", onChange: (e) => setText(e.target.value) }),
+        ],
+      }),
+      r.jsxs("label", {
+        className: "field",
+        children: [
+          r.jsx("span", { className: "field-label", children: "What have you done so far? (optional)" }),
+          r.jsx("textarea", { id: "concern-action", rows: 2, value: action, onChange: (e) => setAction(e.target.value) }),
+        ],
+      }),
+      r.jsxs("label", {
+        className: "check urgent-check",
+        children: [
+          r.jsx("input", { id: "concern-urgent", type: "checkbox", checked: urgent, onChange: (e) => setUrgent(e.target.checked) }),
+          r.jsxs("span", { children: [r.jsx("strong", { children: "Urgent: " }), "a child may be at risk of harm. Send this, then tell the Child Protection Coordinator in person straight away."] }),
+        ],
+      }),
+      err && r.jsx("p", { className: "error", role: "alert", children: err }),
+    ],
+  });
+}
+
+function EntryCard({ e, pupil: p, restricted }) {
+  const { data: d, update, user, toast } = ge();
+  const [sharing, setSharing] = W.useState(!1);
+  const [to, setTo] = W.useState(() => tutorOf(d, p));
+  const [closing, setClosing] = W.useState(!1);
+  const [outcome, setOutcome] = W.useState("");
+  const teachers = activeStaff(d)
+    .filter((s) => s.id !== user.id && s.roles.some((rl) => ["teacher", "boarding", "leader"].includes(rl)))
+    .sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const kindLabel = (CONCERN_KINDS.find((k) => k[0] === e.category) ?? ["", "Welfare"])[1];
+  const [statusText, tone] = e.kind === "concern" ? CONCERN_STATUS[e.status] ?? CONCERN_STATUS.open : ["Note", "neutral"];
+  const share = () => {
+    if (!to) return;
+    if (e.sharedWith.some((x) => x.staffId === to)) return toast(`Already shared with ${staffShort(d, to)}`);
+    changeEntry(update, e.id, (x) => ({ ...x, sharedWith: [...x.sharedWith, { staffId: to, at: nowStamp(), by: user.id }], history: [...(x.history ?? []), { at: nowStamp(), by: user.id, what: `Shared with ${staffShort(d, to)}` }] }));
+    toast(`Shared with ${staffShort(d, to)}. Only this note, nothing else.`);
+    setSharing(!1);
+  };
+  const setStatus = (status, what, extra = {}) => changeEntry(update, e.id, (x) => ({ ...x, status, ...extra, history: [...(x.history ?? []), { at: nowStamp(), by: user.id, what }] }));
+  return r.jsxs("li", {
+    className: `entry ${e.urgent ? "urgent" : ""} ${e.kind}`,
+    children: [
+      r.jsxs("div", {
+        className: "entry-head",
+        children: [
+          r.jsx("span", { className: `pill ${e.kind === "note" ? "neutral" : "event"}`, children: e.kind === "note" ? `${kindLabel} note` : `${kindLabel} concern` }),
+          e.urgent && r.jsx("span", { className: "pill bad", children: "Urgent" }),
+          e.kind === "concern" && r.jsx("span", { className: `pill ${tone}`, children: statusText }),
+          r.jsx("span", { className: "muted small-text entry-when", children: `${staffShort(d, e.by) || "Unknown"} · ${whenText(e.at)}` }),
+        ],
+      }),
+      r.jsx("p", { className: "entry-text", children: e.text }),
+      e.action && r.jsxs("p", { className: "small-text", children: [r.jsx("strong", { children: "Done so far: " }), e.action] }),
+      e.outcome && r.jsxs("p", { className: "small-text", children: [r.jsx("strong", { children: "Outcome: " }), e.outcome] }),
+      restricted &&
+        (e.sharedWith.length > 0 || (e.history ?? []).length > 0) &&
+        r.jsx("ul", {
+          className: "entry-log",
+          children: [
+            ...e.sharedWith.map((x) => r.jsx("li", { children: `Shared with ${staffShort(d, x.staffId)} by ${staffShort(d, x.by)}, ${whenText(x.at)}` }, `s${x.staffId}`)),
+            ...(e.history ?? []).filter((h) => !/^Shared with/.test(h.what)).map((h, k) => r.jsx("li", { children: `${h.what} by ${staffShort(d, h.by)}, ${whenText(h.at)}` }, `h${k}`)),
+          ],
+        }),
+      restricted &&
+        r.jsxs("div", {
+          className: "entry-actions",
+          children: [
+            e.kind === "concern" && e.status === "open" && r.jsx("button", { type: "button", className: "btn small", onClick: () => (setStatus("acknowledged", "Marked as being looked at"), toast("Marked as being looked at")), children: "Mark as being looked at" }),
+            e.kind === "concern" && e.status !== "closed" && !closing && r.jsx("button", { type: "button", className: "btn small", onClick: () => setClosing(!0), children: "Close with an outcome" }),
+            !sharing && r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setSharing(!0), children: "Share with a teacher" }),
+          ],
+        }),
+      closing &&
+        r.jsxs("div", {
+          className: "call-form",
+          children: [
+            r.jsxs("label", { className: "field", children: [r.jsx("span", { className: "field-label", children: "Outcome" }), r.jsx("textarea", { rows: 2, value: outcome, placeholder: "What was decided or done", onChange: (ev) => setOutcome(ev.target.value) })] }),
+            r.jsxs("span", {
+              className: "pills",
+              children: [
+                r.jsx("button", { type: "button", className: "btn small primary", disabled: !outcome.trim(), onClick: () => (setStatus("closed", "Closed", { outcome: outcome.trim() }), setClosing(!1), toast("Concern closed")), children: "Close concern" }),
+                r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setClosing(!1), children: "Cancel" }),
+              ],
+            }),
+          ],
+        }),
+      sharing &&
+        r.jsxs("div", {
+          className: "call-form",
+          children: [
+            r.jsxs("label", {
+              className: "field",
+              children: [
+                r.jsx("span", { className: "field-label", children: "Share this note with" }),
+                r.jsxs("select", {
+                  value: to,
+                  onChange: (ev) => setTo(ev.target.value),
+                  children: [r.jsx("option", { value: "", children: "Choose a teacher" }), ...teachers.map((s) => r.jsx("option", { value: s.id, children: `${s.title} ${s.firstName} ${s.lastName}${s.id === tutorOf(d, p) ? " (tutor)" : ""}` }, s.id))],
+                }),
+              ],
+            }),
+            r.jsx("p", { className: "muted small-text", children: "They see this one note on the pupil's profile, and nothing else from the restricted section. The share is recorded." }),
+            r.jsxs("span", {
+              className: "pills",
+              children: [
+                r.jsx("button", { type: "button", className: "btn small primary", disabled: !to, onClick: share, children: "Share" }),
+                r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setSharing(!1), children: "Cancel" }),
+              ],
+            }),
+          ],
+        }),
+    ],
+  });
+}
+
+function NoteForm({ pupil: p }) {
+  const { update, user, toast } = ge();
+  const [text, setText] = W.useState("");
+  const [cat, setCat] = W.useState("welfare");
+  const add = () => {
+    if (!text.trim()) return;
+    update((x) => ({
+      ...x,
+      welfareEntries: [...(x.welfareEntries ?? []), { id: `wn${Date.now()}`, pupilId: p.id, kind: "note", category: cat, urgent: !1, status: "closed", at: nowStamp(), by: user.id, text: text.trim(), action: "", sharedWith: [], history: [] }],
+    }));
+    setText("");
+    toast("Note added to the chronology");
+  };
+  return r.jsxs("div", {
+    className: "call-form",
+    children: [
+      r.jsxs("label", {
+        className: "field",
+        children: [r.jsx("span", { className: "field-label", children: "Add a note to the chronology" }), r.jsx("textarea", { id: "welfare-note", rows: 3, value: text, placeholder: "For example: spoke to mum by phone; agreed weekly check-ins", onChange: (e) => setText(e.target.value) })],
+      }),
+      r.jsxs("span", {
+        className: "pills",
+        children: [
+          r.jsx("select", { "aria-label": "Kind of note", value: cat, onChange: (e) => setCat(e.target.value), className: "note-kind", children: CONCERN_KINDS.map(([k, l]) => r.jsx("option", { value: k, children: l }, k)) }),
+          r.jsx("button", { type: "button", className: "btn small primary", disabled: !text.trim(), onClick: add, children: "Add note" }),
+        ],
+      }),
+    ],
+  });
+}
+
+function StaffAlerts({ pupil: p }) {
+  const { data: d, update, can, user, toast } = ge();
+  const [editing, setEditing] = W.useState(!1);
+  const [text, setText] = W.useState("");
+  const live = d.pupils.find((x) => x.id === p.id) ?? p;
+  const editable = can("editPupils") || can("welfare");
+  const save = () => {
+    update((x) => ({
+      ...x,
+      pupils: x.pupils.map((q) => (q.id === p.id ? { ...q, staffAlerts: text.trim() } : q)),
+      peopleLog: [...(x.peopleLog ?? []), { at: nowStamp(), by: user.id, pupilId: p.id, field: "Information for all staff", from: "", to: "Changed" }],
+    }));
+    setEditing(!1);
+    toast("Saved. Every teacher now sees this.");
+  };
+  if (!live.staffAlerts && !live.diet && !editable) return null;
+  return r.jsxs("section", {
+    className: `card staff-alerts ${live.staffAlerts ? "has-alert" : ""}`,
+    children: [
+      r.jsxs("div", {
+        className: "card-head",
+        children: [
+          r.jsx("h2", { className: "section-title", children: "Information for all staff" }),
+          editable && !editing && r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => (setText(live.staffAlerts ?? ""), setEditing(!0)), children: live.staffAlerts ? "Edit" : "Add" }),
+        ],
+      }),
+      editing
+        ? r.jsxs(r.Fragment, {
+            children: [
+              r.jsx("textarea", { rows: 3, value: text, "aria-label": "Information for all staff", placeholder: "Medical needs, allergies and classroom strategies every teacher should know. Keep private matters in the restricted notes.", onChange: (e) => setText(e.target.value) }),
+              r.jsxs("span", {
+                className: "pills",
+                children: [
+                  r.jsx("button", { type: "button", className: "btn small primary", onClick: save, children: "Save" }),
+                  r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setEditing(!1), children: "Cancel" }),
+                ],
+              }),
+            ],
+          })
+        : r.jsxs(r.Fragment, {
+            children: [
+              live.staffAlerts ? r.jsx("p", { className: "alert-text", children: live.staffAlerts }) : r.jsx("p", { className: "muted", children: "Nothing recorded." }),
+              live.diet && r.jsxs("p", { className: "small-text", children: [r.jsx("strong", { children: "Dietary requirements: " }), live.diet] }),
+            ],
+          }),
+    ],
+  });
+}
+
+function PupilProfile({ pupilId, onBack }) {
+  const { data: d, user, can } = ge();
+  const [raising, setRaising] = W.useState(!1);
+  const [editing, setEditing] = W.useState(!1);
+  const p = allPupilsOf(d).find((x) => x.id === pupilId);
+  if (!p) return r.jsxs("div", { className: "stack", children: [r.jsx("button", { type: "button", className: "btn ghost small back", onClick: onBack, children: "← Back" }), r.jsx("p", { className: "empty-note", children: "That pupil is no longer on the roll." })] });
+  const restricted = can("welfare");
+  const day = Je(new Date());
+  const g = d.groups.find((x) => x.id === p.groupId);
+  const tutor = tutorOf(d, p);
+  const marks = todayMarks(d, p);
+  const events = hm(d, p.id, day);
+  const journeyId = _t(d, p, day).id;
+  const journey = d.transport.find((t) => t.id === journeyId)?.label ?? "Not set";
+  const att = attendancePct(d, p.id);
+  const recent = Object.values(d.marks ?? {})
+    .filter((m) => m.pupilId === p.id && m.value !== "present")
+    .sort((a, b) => (b.date + b.session).localeCompare(a.date + a.session))
+    .slice(0, 6);
+  const sets = (d.sets ?? []).filter((s) => setPupils(d, s).some((x) => x.id === p.id)).sort(setOrder);
+  const entries = (d.welfareEntries ?? []).filter((e) => e.pupilId === p.id).sort((a, b) => b.at.localeCompare(a.at));
+  const sharedWithMe = entries.filter((e) => e.sharedWith.some((x) => x.staffId === user.id));
+  const mine = entries.filter((e) => e.kind === "concern" && e.by === user.id);
+  const openCount = entries.filter((e) => e.kind === "concern" && e.status !== "closed").length;
+  const boarding = p.boarding && p.boarding !== "none" ? { full: "Full-time boarder", weekly: "Weekly boarder", flexi: "Flexi boarder" }[p.boarding] : "Day pupil";
+  return r.jsxs("div", {
+    className: "stack profile-page",
+    children: [
+      r.jsx("button", { type: "button", className: "btn ghost small back", onClick: onBack, children: "← Back" }),
+      r.jsxs("div", {
+        className: "profile-hero",
+        children: [
+          r.jsx(rt, { name: ae(p), large: !0 }),
+          r.jsxs("div", {
+            className: "profile-hero-text",
+            children: [
+              r.jsx("h1", { children: ae(p) }),
+              r.jsx("p", { className: "lede", children: [p.year, g && g.name !== p.year ? g.name : null, tutor ? `Tutor: ${staffShort(d, tutor)}` : null, boarding].filter(Boolean).join(" · ") }),
+            ],
+          }),
+          r.jsxs("div", {
+            className: "profile-actions",
+            children: [
+              r.jsx("button", { type: "button", className: "btn primary", onClick: () => setRaising(!0), children: "Raise a concern" }),
+              can("editPupils") && r.jsx("button", { type: "button", className: "btn", onClick: () => setEditing(!0), children: "Edit details" }),
+            ],
+          }),
+        ],
+      }),
+      r.jsx(StaffAlerts, { pupil: p }),
+      sharedWithMe.length > 0 &&
+        r.jsxs("section", {
+          className: "card shared-card",
+          children: [
+            r.jsx("h2", { className: "section-title", children: "Shared with you by the welfare team" }),
+            r.jsx("p", { className: "muted small-text", children: "Shared because you need to know. Please don't pass it on." }),
+            r.jsx("ul", { className: "entry-list", children: sharedWithMe.map((e) => r.jsx(EntryCard, { e, pupil: p, restricted: !1 }, e.id)) }),
+          ],
+        }),
+      r.jsxs("div", {
+        className: "grid-2",
+        children: [
+          r.jsxs("section", {
+            className: "card",
+            children: [
+              r.jsx("h2", { className: "section-title", children: "Today" }),
+              r.jsx("dl", { className: "week", children: marks.map(([s, label]) => r.jsxs("div", { children: [r.jsx("dt", { children: s === "am" ? "Morning" : "Afternoon" }), r.jsx("dd", { children: label })] }, s)) }),
+              events.length > 0 && r.jsx("span", { className: "pills", children: events.map((ev) => r.jsx("span", { className: `pill event ${ev.offSite ? "off-site" : ""}`, children: gm(ev) }, ev.id)) }),
+              r.jsxs("p", { className: "small-text", children: [r.jsx("strong", { children: "Home today: " }), journey] }),
+            ],
+          }),
+          r.jsxs("section", {
+            className: "card",
+            children: [
+              r.jsxs("div", { className: "card-head", children: [r.jsx("h2", { className: "section-title", children: "Attendance this term" }), r.jsx("span", { className: `figure ${att != null && att < 90 ? "low-figure" : ""}`, children: att != null ? `${att}%` : "–" })] }),
+              recent.length
+                ? r.jsx("ul", { className: "mini-list", children: recent.map((m) => r.jsxs("li", { children: [r.jsx("span", { children: `${fmtDay(m.date)}, ${m.session === "am" ? "morning" : "afternoon"}` }), r.jsx("span", { className: "muted", children: rr(d, m) })] }, `${m.date}${m.session}`)) })
+                : r.jsx("p", { className: "muted small-text", children: "No absences or lates recorded recently." }),
+            ],
+          }),
+        ],
+      }),
+      r.jsxs("div", {
+        className: "grid-2",
+        children: [
+          r.jsxs("section", {
+            className: "card",
+            children: [
+              r.jsx("h2", { className: "section-title", children: "Classes and teachers" }),
+              sets.length
+                ? r.jsx("ul", { className: "mini-list", children: sets.map((s) => r.jsxs("li", { children: [r.jsx("span", { children: s.name.replace(`${s.year} `, "") }), r.jsx("span", { className: "muted", children: setTeachers(d, s) })] }, s.id)) })
+                : r.jsx("p", { className: "muted small-text", children: "Taught by the class teacher." }),
+            ],
+          }),
+          r.jsx("section", { className: "card", children: r.jsx(PupilPeople, { pupil: p }) }),
+        ],
+      }),
+      !restricted &&
+        mine.length > 0 &&
+        r.jsxs("section", {
+          className: "card",
+          children: [
+            r.jsx("h2", { className: "section-title", children: "Concerns you've raised" }),
+            r.jsx("ul", { className: "mini-list", children: mine.map((e) => r.jsxs("li", { children: [r.jsx("span", { children: `${(CONCERN_KINDS.find((k) => k[0] === e.category) ?? ["", ""])[1]}, ${whenText(e.at)}` }), r.jsx("span", { className: "muted", children: CONCERN_STATUS[e.status]?.[0] })] }, e.id)) }),
+            r.jsx("p", { className: "muted small-text", children: "The welfare team has these. You see only the ones you raised." }),
+          ],
+        }),
+      restricted &&
+        r.jsxs("section", {
+          className: "card restricted-card",
+          children: [
+            r.jsxs("div", {
+              className: "card-head",
+              children: [r.jsx("h2", { className: "section-title", children: "Welfare (restricted)" }), openCount > 0 && r.jsx("span", { className: "pill bad", children: `${openCount} open concern${openCount === 1 ? "" : "s"}` })],
+            }),
+            r.jsx("p", { className: "muted small-text", children: "Only welfare-trained staff and Matron see this section. Every share and change is recorded." }),
+            r.jsx(WelfareView, { pupil: p }),
+            r.jsx("h3", { className: "sub-title", children: "Chronology" }),
+            entries.length ? r.jsx("ul", { className: "entry-list", children: entries.map((e) => r.jsx(EntryCard, { e, pupil: p, restricted: !0 }, e.id)) }) : r.jsx("p", { className: "muted", children: "No concerns or notes yet." }),
+            r.jsx(NoteForm, { pupil: p }),
+          ],
+        }),
+      raising && r.jsx(ConcernForm, { pupil: p, onClose: () => setRaising(!1) }),
+      editing && r.jsx(nd, { pupil: p, onClose: () => setEditing(!1) }),
+    ],
+  });
+}
+
+function ConcernsPage() {
+  const { data: d, openProfile } = ge();
+  const [showClosed, setShowClosed] = W.useState(!1);
+  const all = (d.welfareEntries ?? []).filter((e) => e.kind === "concern");
+  const pupil = (id) => allPupilsOf(d).find((p) => p.id === id);
+  const live = all
+    .filter((e) => e.status !== "closed")
+    .sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.status === "open" ? -1 : 1) - (b.status === "open" ? -1 : 1) || b.at.localeCompare(a.at));
+  const closed = all.filter((e) => e.status === "closed").sort((a, b) => b.at.localeCompare(a.at));
+  const count = (f) => live.filter(f).length;
+  const row = (e) => {
+    const p = pupil(e.pupilId);
+    return r.jsx(
+      "li",
+      {
+        children: r.jsxs("button", {
+          type: "button",
+          className: `follow-row ${e.urgent && e.status !== "closed" ? "escalate" : ""}`,
+          onClick: () => p && openProfile(p.id),
+          children: [
+            r.jsx(rt, { name: p ? ae(p) : "?", small: !0 }),
+            r.jsxs("span", {
+              className: "follow-main",
+              children: [
+                r.jsxs("span", { className: "strong", children: [p ? ae(p) : "Removed pupil", " ", r.jsx("span", { className: "muted mono", children: p?.year })] }),
+                r.jsx("span", { className: "small-text muted concern-snippet", children: e.text }),
+                r.jsx("span", { className: "small-text muted", children: `${(CONCERN_KINDS.find((k) => k[0] === e.category) ?? ["", ""])[1]} · raised by ${staffShort(d, e.by)} · ${whenText(e.at)}` }),
+              ],
+            }),
+            e.urgent && e.status !== "closed" && r.jsx("span", { className: "pill bad", children: "Urgent" }),
+            r.jsx("span", { className: `pill ${CONCERN_STATUS[e.status][1]}`, children: CONCERN_STATUS[e.status][0] }),
+          ],
+        }),
+      },
+      e.id,
+    );
+  };
+  return r.jsxs("div", {
+    className: "stack",
+    children: [
+      r.jsx(jt, { title: "Concerns", summary: "Welfare, behaviour and attendance concerns raised by staff. Open one to read the pupil's chronology, share a note or close it with an outcome." }),
+      r.jsxs("div", {
+        className: "tiles",
+        children: [
+          r.jsxs("div", { className: `tile tone-unexplained ${count((e) => e.urgent) ? "alert" : ""}`, children: [r.jsx("span", { className: "tile-figure", children: count((e) => e.urgent) }), r.jsx("span", { className: "tile-label", children: "Urgent" })] }),
+          r.jsxs("div", { className: "tile tone-late", children: [r.jsx("span", { className: "tile-figure", children: count((e) => e.status === "open") }), r.jsx("span", { className: "tile-label", children: "New" })] }),
+          r.jsxs("div", { className: "tile tone-authorised", children: [r.jsx("span", { className: "tile-figure", children: count((e) => e.status === "acknowledged") }), r.jsx("span", { className: "tile-label", children: "Being looked at" })] }),
+          ...CONCERN_KINDS.map(([k, l]) => r.jsxs("div", { className: "tile tone-none", children: [r.jsx("span", { className: "tile-figure", children: count((e) => e.category === k) }), r.jsx("span", { className: "tile-label", children: `${l}, still open` })] }, k)),
+        ],
+      }),
+      r.jsxs("section", {
+        className: "card",
+        children: [
+          r.jsx("h2", { className: "section-title", children: `Still open (${live.length})` }),
+          live.length ? r.jsx("ul", { className: "follow-list", children: live.map(row) }) : r.jsx("p", { className: "empty-note", children: "Nothing open. Every concern has an outcome." }),
+        ],
+      }),
+      closed.length > 0 &&
+        r.jsxs("section", {
+          className: "card",
+          children: [
+            r.jsxs("div", { className: "card-head", children: [r.jsx("h2", { className: "section-title", children: `Closed (${closed.length})` }), r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setShowClosed(!showClosed), children: showClosed ? "Hide" : "Show" })] }),
+            showClosed && r.jsx("ul", { className: "follow-list", children: closed.slice(0, 30).map(row) }),
+          ],
+        }),
+    ],
+  });
+}
+
+/* A pupil's name that opens their profile, for anyone who may see profiles */
+function ProfileName({ pupil: p, className, children }) {
+  const { user, openProfile } = ge();
+  return canProfile(user)
+    ? r.jsx("button", { type: "button", className: `${className} profile-link`, title: `Open ${ae(p)}'s profile`, onClick: () => openProfile(p.id), children })
+    : r.jsx("span", { className, children });
+}
+/* "Find a pupil" in the side menu: opens their profile */
+function PupilFinder() {
+  const { data: d, openProfile } = ge();
+  const [q, setQ] = W.useState("");
+  const t = q.trim().toLowerCase();
+  const hits = t ? d.pupils.filter((p) => ae(p).toLowerCase().includes(t) || `${p.lastName} ${p.firstName}`.toLowerCase().includes(t)).sort(byPupilName).slice(0, 6) : [];
+  return r.jsxs("div", {
+    className: "finder",
+    children: [
+      r.jsx("input", { type: "search", id: "find-pupil", "aria-label": "Find a pupil", placeholder: "Find a pupil", value: q, autoComplete: "off", onChange: (e) => setQ(e.target.value) }),
+      hits.length > 0 &&
+        r.jsx("ul", {
+          className: "finder-list",
+          children: hits.map((p) => r.jsx("li", { children: r.jsxs("button", { type: "button", onClick: () => (openProfile(p.id), setQ("")), children: [r.jsx("span", { children: ae(p) }), r.jsx("span", { className: "muted mono", children: p.year })] }) }, p.id)),
+        }),
+      t && !hits.length && r.jsx("p", { className: "muted small-text finder-none", children: "No pupil by that name." }),
+    ],
+  });
+}
+
 const Rd = W.createContext(null);
 function ge() {
   const i = W.useContext(Rd);
@@ -22807,6 +23365,7 @@ const Pa = "school-register-poc:user",
     { id: "portal", label: "Portal", needs: "office" },
     { id: "access", label: "Access", needs: "setup" },
     { id: "branding", label: "Branding", needs: "branding" },
+    { id: "concerns", label: "Concerns", needs: "welfare" },
   ];
 /* ===== Side menu (added December 2026) =====
    Pages grouped by what people are doing. A group with nothing the person can use is hidden. */
@@ -22816,7 +23375,7 @@ const MENU_GROUPS = [
   { heading: "Teaching", items: ["writing", "evening", "sets"] },
   { heading: "Boarding and safety", items: ["castle", "fire"] },
   { heading: null, items: ["reports"] },
-  { heading: "People", items: ["pupils", "families", "roll", "groups", "staff"] },
+  { heading: "People", items: ["concerns", "pupils", "families", "roll", "groups", "staff"] },
   { heading: "School settings", items: ["school-setup", "access", "branding", "portal", "data"] },
 ];
 function SideBrand({ name }) {
@@ -22846,6 +23405,8 @@ function readMenuOpen() {
   }
 }
 function SideNav({ pages, current, user, onSwitchUser, openGroups, setOpenGroups }) {
+  const { data: navData } = ge();
+  const openConcerns = (navData.welfareEntries ?? []).filter((e) => e.kind === "concern" && e.status === "open").length;
   const allowed = new Set(pages.map((x) => x.id));
   const label = (id) => pages.find((x) => x.id === id).label;
   const groups = MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((id) => allowed.has(id)) })).filter((g) => g.items.length);
@@ -22863,6 +23424,7 @@ function SideNav({ pages, current, user, onSwitchUser, openGroups, setOpenGroups
   };
   return r.jsxs(r.Fragment, {
     children: [
+      canProfile(user) && r.jsx(PupilFinder, {}),
       r.jsx("nav", {
         className: "side-nav",
         "aria-label": "Main",
@@ -22882,6 +23444,7 @@ function SideNav({ pages, current, user, onSwitchUser, openGroups, setOpenGroups
                     children: [
                       r.jsx("span", { children: g.heading }),
                       !isOpen(g) && g.items.includes(current) && r.jsx("span", { className: "nav-here", "aria-label": "contains this page" }),
+                      !isOpen(g) && g.items.includes("concerns") && openConcerns > 0 && r.jsx("span", { className: "nav-badge", "aria-label": `${openConcerns} new concerns`, children: openConcerns }),
                       r.jsx("span", { className: "nav-chevron", "aria-hidden": "true" }),
                     ],
                   }),
@@ -22891,11 +23454,14 @@ function SideNav({ pages, current, user, onSwitchUser, openGroups, setOpenGroups
                     r.jsx(
                       "li",
                       {
-                        children: r.jsx("a", {
+                        children: r.jsxs("a", {
                           href: `#${id}`,
                           className: id === current ? "nav-item active" : "nav-item",
                           "aria-current": id === current ? "page" : void 0,
-                          children: label(id),
+                          children: [
+                            r.jsx("span", { children: label(id) }),
+                            id === "concerns" && openConcerns > 0 && r.jsx("span", { className: "nav-badge", "aria-label": `${openConcerns} new`, children: openConcerns }),
+                          ],
                         }),
                       },
                       id,
@@ -22948,9 +23514,10 @@ function yh() {
     [m, h] = W.useState(null),
     [tour, setTour] = W.useState(null),
     [menuOpen, setMenuOpen] = W.useState(!1),
-    [openGroups, setOpenGroups] = W.useState(readMenuOpen);
+    [openGroups, setOpenGroups] = W.useState(readMenuOpen),
+    [profileId, setProfileId] = W.useState(null);
   (W.useEffect(() => {
-    const x = () => (p(ld()), setMenuOpen(!1));
+    const x = () => (p(ld()), setMenuOpen(!1), setProfileId(null));
     return (
       window.addEventListener("hashchange", x),
       () => window.removeEventListener("hashchange", x)
@@ -22994,6 +23561,7 @@ function yh() {
               user: O,
               can: (x) => canDo(i, O, x),
               toast: h,
+              openProfile: (id) => (canProfile(O) ? (setProfileId(id), setMenuOpen(!1), window.scrollTo(0, 0)) : void 0),
             }
           : null,
       [i, v, w, O],
@@ -23017,6 +23585,7 @@ function yh() {
       ? Ra.filter((x) => (x.id === "fire" || (["registers", "sets"].includes(x.id) && O.roles.some((q) => q !== "kitchen"))) || (x.needs && g.can(x.needs)))
       : Ra.filter((x) => !x.needs || g.can(x.needs)),
     b = N.some((x) => x.id === f) ? f : N[0].id;
+  const bb = profileId ? "profile" : b;
   const sideNav = r.jsx(SideNav, { pages: N, current: b, user: O, onSwitchUser: () => T(null), openGroups, setOpenGroups });
   return r.jsx(Rd.Provider, {
     value: g,
@@ -23059,28 +23628,30 @@ function yh() {
         r.jsxs("main", {
           className: "main",
           children: [
-            b === "overview" && r.jsx(Vm, {}),
-            b === "registers" && r.jsx(wm, {}),
-            b === "writing" && r.jsx(WritingPage, {}),
-            b === "evening" && r.jsx(EveningPage, {}),
-            b === "kitchen" && r.jsx(KitchenPage, {}),
-            b === "office" && r.jsx(ParentReportsBanner, {}),
-            b === "office" && r.jsx(Cm, {}),
-            b === "day-sheet" && r.jsx(th, {}),
-            b === "castle" && r.jsx(ah, {}),
-            b === "fire" && r.jsx(ch, {}),
-            b === "reports" && r.jsx(ph, {}),
-            b === "pupils" && r.jsx(Wm, {}),
-            b === "groups" && r.jsx(Ym, {}),
-            b === "sets" && r.jsx(SetsPage, {}),
-            b === "families" && r.jsx(FamiliesPage, {}),
-            b === "roll" && r.jsx(RollPage, {}),
-            b === "staff" && r.jsx(StaffPage, {}),
-            b === "school-setup" && r.jsx(Xm, {}),
-            b === "data" && r.jsx(qm, {}),
-            b === "portal" && r.jsx(PortalPage, {}),
-            b === "access" && r.jsx(AccessPage, {}),
-            b === "branding" && r.jsx(BrandingPage, {}),
+            bb === "profile" && r.jsx(PupilProfile, { pupilId: profileId, onBack: () => setProfileId(null) }, profileId),
+            bb === "overview" && r.jsx(Vm, {}),
+            bb === "registers" && r.jsx(wm, {}),
+            bb === "writing" && r.jsx(WritingPage, {}),
+            bb === "evening" && r.jsx(EveningPage, {}),
+            bb === "kitchen" && r.jsx(KitchenPage, {}),
+            bb === "office" && r.jsx(ParentReportsBanner, {}),
+            bb === "office" && r.jsx(Cm, {}),
+            bb === "day-sheet" && r.jsx(th, {}),
+            bb === "castle" && r.jsx(ah, {}),
+            bb === "fire" && r.jsx(ch, {}),
+            bb === "reports" && r.jsx(ph, {}),
+            bb === "pupils" && r.jsx(Wm, {}),
+            bb === "groups" && r.jsx(Ym, {}),
+            bb === "sets" && r.jsx(SetsPage, {}),
+            bb === "families" && r.jsx(FamiliesPage, {}),
+            bb === "roll" && r.jsx(RollPage, {}),
+            bb === "staff" && r.jsx(StaffPage, {}),
+            bb === "school-setup" && r.jsx(Xm, {}),
+            bb === "data" && r.jsx(qm, {}),
+            bb === "portal" && r.jsx(PortalPage, {}),
+            bb === "access" && r.jsx(AccessPage, {}),
+            bb === "branding" && r.jsx(BrandingPage, {}),
+            bb === "concerns" && r.jsx(ConcernsPage, {}),
           ],
         }),
           ],

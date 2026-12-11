@@ -164,3 +164,36 @@
 .ps-paper{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .ps-paper .paper-wrap{width:100%;box-sizing:border-box}
 .ps-section:has(.ps-paper){max-width:none}
+
+/* ===== Pupil profiles and concerns (added December 2026) ===== */
+.finder{position:relative;padding:0 2px}
+.finder input{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font:inherit}
+.finder-list{list-style:none;margin:4px 0 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column}
+.finder-list button{width:100%;display:flex;justify-content:space-between;gap:8px;background:none;border:0;padding:7px 8px;border-radius:6px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.finder-list button:hover{background:var(--surface-2)}
+.finder-none{padding:4px 8px}
+.nav-item{justify-content:space-between;gap:8px}
+.nav-badge{min-width:22px;padding:1px 7px;border-radius:999px;background:var(--bad);color:var(--surface);font-size:.75rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.profile-link{background:none;border:0;padding:0;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.profile-link:hover{text-decoration:underline}
+.profile-hero{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.profile-hero-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.profile-actions{display:flex;gap:8px;flex-wrap:wrap}
+.staff-alerts.has-alert{border-left:4px solid var(--warn);background:var(--warn-soft)}
+.alert-text{font-weight:700}
+.shared-card{border-left:4px solid var(--info)}
+.restricted-card{border:1px solid #d9b8c9;background:color-mix(in srgb,#b0306a 4%,var(--surface))}
+.low-figure{color:var(--bad)}
+.entry-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.entry{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--surface);display:flex;flex-direction:column;gap:6px}
+.entry.urgent{border-color:var(--bad);box-shadow:inset 4px 0 0 var(--bad)}
+.entry.note{border-style:dashed}
+.entry-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.entry-when{margin-left:auto}
+.entry-text{margin:0;white-space:pre-wrap}
+.entry-log{list-style:none;margin:0;padding:6px 0 0;border-top:1px solid var(--line);font-size:var(--step--1);color:var(--muted)}
+.entry-actions{display:flex;gap:6px;flex-wrap:wrap}
+.concern-kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.urgent-check{padding:10px 12px;border-radius:8px;background:var(--bad-soft)}
+.concern-snippet{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.note-kind{width:auto!important;min-height:32px!important;padding:4px 8px!important}
