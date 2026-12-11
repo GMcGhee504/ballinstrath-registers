@@ -19474,6 +19474,278 @@ function PortalChild({ pupil: p, showSets, pupilView }) {
   });
 }
 
+/* ===== Parent and pupil portal as a website (added December 2026) =====
+   A branded home page of tiles, one per thing a family checks, each opening its own page. */
+const PS_ICONS = {
+  today: "M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  attendance: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  reports: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+  lunch: "M7 3v8a2 2 0 0 0 4 0V3M9 3v18M17 3c-2 2-2 6 0 8v10",
+  evening: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 14h2M13 14h2M9 17h2",
+  classes: "M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z",
+  absence: "M4 6h16v12H4zM4 7l8 6 8-6",
+  contact: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z",
+};
+function PsIcon({ name }) {
+  return r.jsx("svg", {
+    className: "ps-icon",
+    viewBox: "0 0 24 24",
+    "aria-hidden": "true",
+    children: r.jsx("path", { d: PS_ICONS[name], fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }),
+  });
+}
+function PsTile({ icon, label, value, detail, action, onClick, tone }) {
+  return r.jsxs("button", {
+    type: "button",
+    className: `ps-tile${tone ? ` ps-${tone}` : ""}`,
+    onClick,
+    children: [
+      r.jsxs("span", { className: "ps-tile-top", children: [r.jsx(PsIcon, { name: icon }), r.jsx("span", { className: "ps-tile-label", children: label })] }),
+      value != null && r.jsx("span", { className: "ps-tile-value", children: value }),
+      detail && r.jsx("span", { className: "ps-tile-detail", children: detail }),
+      action && r.jsxs("span", { className: "ps-tile-action", children: [action, r.jsx("span", { "aria-hidden": "true", children: " →" })] }),
+    ],
+  });
+}
+/* Published reports a parent may read for a pupil: approved sections only, as in the report itself */
+function pupilReports(d, p) {
+  return (d.reportCycles ?? [])
+    .filter((c) => c.status === "published" && c.years.includes(p.year))
+    .filter((c) => cycleSets(d, c).some((s) => setPupils(d, s).some((x) => x.id === p.id) && repStatus(getRep(d, c.id, s.subjectId, p.id)) === "approved"))
+    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+}
+function nextReport(d, p) {
+  return (d.reportCycles ?? []).filter((c) => c.status !== "published" && c.status !== "draft" && c.years.includes(p.year)).sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""))[0];
+}
+function lunchWeek(d, p) {
+  const mon = thisMonday(),
+    next = nextMonday(mon);
+  const week = d.menus?.[next]?.status === "open" ? next : mon;
+  const menu = d.menus?.[week];
+  const mine = d.lunchChoices?.[`${week}|${p.id}`] ?? {};
+  const days = weekDays(week);
+  const made = days.filter((x) => mine[x]).length;
+  const today = Je(new Date());
+  const todays = menu && mine[today] ? menu.days[today]?.options.find((o) => o.id === mine[today])?.name : null;
+  return { week, menu, made, todays };
+}
+function eveningFor(d, p) {
+  const ev = openEvening(d);
+  if (!ev || !ev.years.includes(p.year)) return null;
+  const booked = Object.entries(d.peBookings ?? {}).filter(([k, v]) => k.startsWith(`${ev.id}|`) && v.pupilId === p.id).length;
+  return { ev, booked };
+}
+/* The report as the school prints it: crest, scores, comments and sign-off. Approved sections only. */
+function PortalPaperReport({ cy, pupil: p }) {
+  const { data: d, toast } = ge();
+  W.useEffect(() => {
+    if (document.getElementById("rp-css")) return;
+    const el = document.createElement("style");
+    el.id = "rp-css";
+    el.textContent = PRINT_CSS;
+    document.head.appendChild(el);
+  }, []);
+  const save = async () => {
+    try {
+      await downloadHtml(`${safeName(cy.name)}-${safeName(ae(p))}.html`, reportHtml(d, cy, p));
+      toast("Saved. Open it and print, or save as PDF.");
+    } catch (e) {
+      toast(e && e.code === "declined" ? "Download cancelled" : "Downloads aren't available in this view");
+    }
+  };
+  return r.jsxs("div", {
+    className: "ps-paper",
+    children: [
+      r.jsx("div", { className: "paper-wrap", children: r.jsx("div", { className: "paper", dangerouslySetInnerHTML: { __html: reportBody(d, cy, p, !1) } }) }),
+      r.jsx("button", { type: "button", className: "ps-btn", onClick: save, children: "Download as a printable page" }),
+    ],
+  });
+}
+const PS_PAGES = { today: "Today", reports: "Reports", lunch: "Lunch", evening: "Parents' evening", classes: "Classes and teachers", absence: "Report an absence", contact: "Contact the school" };
+function PortalSite({ kind, who, sub, contact, kids }) {
+  const { data: d } = ge();
+  const b = brandOf(d);
+  const parent = kind === "parent";
+  const [pid, setPid] = W.useState(() => (kids.find((k) => pupilReports(d, k).length) ?? kids[0])?.id ?? "");
+  const [page, setPage] = W.useState("home");
+  const [sent, setSent] = W.useState(!1);
+  const [openReport, setOpenReport] = W.useState(null);
+  const p = kids.find((x) => x.id === pid) ?? kids[0];
+  if (!p) return null;
+  const go = (x) => (setPage(x), setOpenReport(null), setSent(!1));
+  const marks = todayMarks(d, p);
+  const am = marks[0][1],
+    pm = marks[1][1];
+  const notYet = (t) => /not marked/i.test(t);
+  const att = attendancePct(d, p.id);
+  const reps = pupilReports(d, p);
+  const upcoming = nextReport(d, p);
+  const lunch = lunchWeek(d, p);
+  const evening = eveningFor(d, p);
+  const g = d.groups.find((x) => x.id === p.groupId);
+  const tutors = g ? g.tutorIds.map((t) => staffShort(d, t)).filter(Boolean).join(", ") : "";
+  const sets = (d.sets ?? []).filter((s) => setPupils(d, s).some((x) => x.id === p.id)).sort(setOrder);
+  const navItems = ["home", "reports", "lunch", ...(parent && openEvening(d) ? ["evening"] : []), ...(parent ? ["absence"] : [])];
+  const navLabel = (x) => (x === "home" ? "Home" : x === "absence" ? "Absence" : PS_PAGES[x]);
+  const tiles = [
+    r.jsx(PsTile, { icon: "today", label: "Today", value: notYet(am) ? "Not registered yet" : am, detail: `This afternoon: ${pm}`, action: "Details", onClick: () => go("today") }, "today"),
+    r.jsx(PsTile, { icon: "attendance", label: "Attendance this term", value: att != null ? `${att}%` : "No figures yet", detail: att != null ? (att >= 95 ? "Excellent" : att >= 90 ? "Good" : "Below 90%: the school may be in touch") : "", action: "Details", onClick: () => go("today") }, "att"),
+    r.jsx(
+      PsTile,
+      {
+        icon: "reports",
+        label: "Reports",
+        value: reps.length ? reps[0].name : "No reports yet",
+        detail: reps.length ? `${reps.length} report${reps.length === 1 ? "" : "s"} to read` : upcoming ? `${upcoming.name} is being written` : "Reports appear here when the school publishes them",
+        action: reps.length ? "Read report" : "Open",
+        onClick: () => go("reports"),
+        tone: reps.length ? "feature" : "",
+      },
+      "reports",
+    ),
+    r.jsx(PsTile, { icon: "lunch", label: `Lunch, week of ${fmtDay(lunch.week)}`, value: lunch.menu && lunch.menu.status !== "draft" ? `${lunch.made} of 5 chosen` : "Menu not up yet", detail: lunch.todays ? `Today: ${lunch.todays}` : parent ? "Pupils choose for themselves" : "Choose before the kitchen closes", action: parent ? "See choices" : "Choose lunches", onClick: () => go("lunch") }, "lunch"),
+    parent && evening && r.jsx(PsTile, { icon: "evening", label: "Parents' evening", value: evDate(evening.ev), detail: evening.booked ? `${evening.booked} appointment${evening.booked === 1 ? "" : "s"} booked` : "Appointments open to book", action: evening.booked ? "View bookings" : "Book appointments", onClick: () => go("evening") }, "evening"),
+    r.jsx(PsTile, { icon: "classes", label: "Classes and teachers", value: g ? `${g.name}${tutors ? ` with ${tutors}` : ""}` : p.year, detail: sets.length ? `${sets.length} classes` : "Registration group", action: "See teachers", onClick: () => go("classes") }, "classes"),
+    parent && r.jsx(PsTile, { icon: "absence", label: "Report an absence", value: "Off school?", detail: "Tell the office in a minute. They add it to the register.", action: "Report an absence", onClick: () => go("absence"), tone: "accent" }, "absence"),
+    r.jsx(PsTile, { icon: "contact", label: "Contact the school", value: b.phone || d.school.name, detail: b.email, action: "Details", onClick: () => go("contact") }, "contact"),
+  ].filter(Boolean);
+  const card = (children, cls = "") => r.jsx("div", { className: `ps-card ${cls}`, children });
+  const sectionBody = () => {
+    if (page === "today")
+      return card(
+        r.jsxs(r.Fragment, {
+          children: [
+            r.jsx("ul", { className: "ps-list", children: marks.map(([x, label]) => r.jsxs("li", { children: [r.jsx("span", { children: x === "am" ? "This morning" : "This afternoon" }), r.jsx("strong", { children: label })] }, x)) }),
+            att != null &&
+              r.jsxs("div", {
+                className: "ps-meter-block",
+                children: [
+                  r.jsxs("div", { className: "ps-meter-head", children: [r.jsx("span", { children: "Attendance since the start of term" }), r.jsx("strong", { children: `${att}%` })] }),
+                  r.jsx("div", { className: "ps-meter", children: r.jsx("span", { style: { width: `${Math.max(0, Math.min(100, att))}%` } }) }),
+                  r.jsx("p", { className: "ps-note", children: "Counted in half days, as Scottish schools count it. Fixtures, trips and other school activities count as attending." }),
+                ],
+              }),
+          ],
+        }),
+      );
+    if (page === "reports") {
+      const cy = reps.find((c) => c.id === openReport);
+      if (cy)
+        return r.jsxs(r.Fragment, {
+          children: [r.jsx("button", { type: "button", className: "ps-back", onClick: () => setOpenReport(null), children: "← All reports" }), r.jsx(PortalPaperReport, { cy, pupil: p })],
+        });
+      return r.jsxs("div", {
+        className: "ps-reports",
+        children: [
+          reps.map((c) =>
+            r.jsxs(
+              "button",
+              {
+                type: "button",
+                className: "ps-report-card",
+                onClick: () => setOpenReport(c.id),
+                children: [
+                  r.jsx(PsIcon, { name: "reports" }),
+                  r.jsxs("span", { className: "ps-report-text", children: [r.jsx("strong", { children: c.name }), r.jsx("span", { children: c.publishedAt ? `Published ${fmtDay(c.publishedAt.slice(0, 10))}` : "Published" })] }),
+                  r.jsx("span", { className: "ps-tile-action", children: "Read →" }),
+                ],
+              },
+              c.id,
+            ),
+          ),
+          !reps.length && card(r.jsx("p", { children: `There are no reports for ${p.firstName} yet. They appear here as soon as the school publishes them.` })),
+          upcoming && r.jsx("p", { className: "ps-note", children: `${upcoming.name} is being written${upcoming.due ? `, due ${fmtDay(upcoming.due)}` : ""}. You'll see it here once it's published.` }),
+        ],
+      });
+    }
+    if (page === "lunch") return card(r.jsx(LunchChooser, { pupil: p, readOnly: parent }));
+    if (page === "evening") return contact ? r.jsx(PortalEvening, { contact, kids }) : null;
+    if (page === "classes")
+      return card(
+        r.jsxs(r.Fragment, {
+          children: [
+            g && r.jsxs("p", { children: [r.jsx("strong", { children: "Registration: " }), `${g.name}${tutors ? ` with ${tutors}` : ""}`] }),
+            sets.length
+              ? r.jsx("ul", { className: "ps-list", children: sets.map((x) => r.jsxs("li", { children: [r.jsx("span", { children: x.name.replace(`${x.year} `, "") }), r.jsx("strong", { children: setTeachers(d, x) })] }, x.id)) })
+              : r.jsx("p", { className: "ps-note", children: "Junior School classes are taught by the class teacher, with specialist teachers for some subjects." }),
+          ],
+        }),
+      );
+    if (page === "absence")
+      return card(
+        sent
+          ? r.jsxs("div", { className: "ps-done", children: [r.jsx("strong", { children: "Thank you." }), r.jsx("p", { children: "The school office will check this and add it to the register. There's no need to phone as well." }), r.jsx("button", { type: "button", className: "ps-btn", onClick: () => go("home"), children: "Back to home" })] })
+          : r.jsx(PortalAbsenceForm, { contact, kids, onDone: () => setSent(!0) }),
+      );
+    if (page === "contact")
+      return card(
+        r.jsx("ul", {
+          className: "ps-list",
+          children: [
+            ["Address", b.address],
+            ["Phone", b.phone],
+            ["Email", b.email],
+            ["Website", b.website],
+          ]
+            .filter(([, v]) => v)
+            .map(([k, v]) => r.jsxs("li", { children: [r.jsx("span", { children: k }), r.jsx("strong", { className: "ps-select", children: v })] }, k)),
+        }),
+      );
+    return null;
+  };
+  return r.jsxs("div", {
+    className: "portal-site",
+    style: brandVars(b),
+    children: [
+      r.jsxs("header", {
+        className: "ps-header",
+        children: [
+          r.jsxs("button", {
+            type: "button",
+            className: "ps-brand",
+            onClick: () => go("home"),
+            children: [
+              r.jsx(Crest, { size: 40 }),
+              r.jsxs("span", { className: "pb-name", children: [r.jsx("span", { className: "pb-school", children: d.school.name.replace(/ School$/, "") }), r.jsx("span", { className: "pb-motto", children: [b.established ? `Est. ${b.established}` : "", b.motto].filter(Boolean).join(" · ") })] }),
+            ],
+          }),
+          r.jsx("nav", {
+            className: "ps-nav",
+            "aria-label": "Portal",
+            children: navItems.map((x) => r.jsx("button", { type: "button", className: page === x ? "on" : "", "aria-current": page === x ? "page" : void 0, onClick: () => go(x), children: navLabel(x) }, x)),
+          }),
+        ],
+      }),
+      r.jsxs("div", {
+        className: "ps-hero",
+        children: [
+          r.jsxs("div", { className: "ps-hero-text", children: [r.jsx("h3", { children: page === "home" ? `${greeting()}, ${who}` : PS_PAGES[page] }), r.jsx("p", { children: page === "home" ? sub : `${p.firstName} ${p.lastName} · ${p.year}` })] }),
+          kids.length > 1 &&
+            r.jsx("div", {
+              className: "ps-kids",
+              role: "group",
+              "aria-label": "Choose a child",
+              children: kids.map((k) =>
+                r.jsxs("button", { type: "button", className: k.id === p.id ? "on" : "", "aria-pressed": k.id === p.id, onClick: () => (setPid(k.id), setOpenReport(null)), children: [r.jsx(rt, { name: ae(k), small: !0 }), r.jsxs("span", { children: [r.jsx("strong", { children: k.firstName }), r.jsx("span", { children: k.year })] })] }, k.id),
+              ),
+            }),
+        ],
+      }),
+      r.jsx("div", {
+        className: "ps-main",
+        children:
+          page === "home"
+            ? r.jsx("div", { className: "ps-tiles", children: tiles })
+            : r.jsxs("div", { className: "ps-section", children: [!(page === "reports" && openReport) && r.jsx("button", { type: "button", className: "ps-back", onClick: () => go("home"), children: "← Home" }), sectionBody()] }),
+      }),
+      r.jsxs("footer", {
+        className: "ps-foot",
+        children: [r.jsx("span", { children: [b.address, b.phone, b.email].filter(Boolean).join(" · ") }), !parent && r.jsx("span", { children: "Pupils never see contact details, staff notes or other pupils' information." })],
+      }),
+    ],
+  });
+}
+
 function PortalPage() {
   const { data: d, update, user, toast } = ge();
   const [mode, setMode] = W.useState("parent");
@@ -19481,8 +19753,11 @@ function PortalPage() {
   const portalContacts = (d.parents ?? [])
     .filter((c) => links.some((l) => l.contactId === c.id && l.receives?.portal && d.pupils.some((p) => p.id === l.pupilId)))
     .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+  const kidsOf = (c) => links.filter((l) => l.contactId === c.id && l.receives?.portal).map((l) => d.pupils.find((p) => p.id === l.pupilId)).filter(Boolean);
   const firstMulti =
-    portalContacts.find((c) => links.filter((l) => l.contactId === c.id && l.receives?.portal).length > 1) ?? portalContacts[0];
+    portalContacts.find((c) => kidsOf(c).length > 1 && kidsOf(c).some((p) => pupilReports(d, p).length)) ??
+    portalContacts.find((c) => kidsOf(c).length > 1) ??
+    portalContacts[0];
   const [cid, setCid] = W.useState(firstMulti?.id ?? "");
   const [pid, setPid] = W.useState(() => (d.pupils.find((p) => p.year === "S4") ?? d.pupils[0])?.id ?? "");
   const [form, setForm] = W.useState(!1);
@@ -19517,28 +19792,8 @@ function PortalPage() {
     toast("Marked as not needed");
   };
   const [full, setFull] = W.useState(!1);
-  const parentEl =
-    c &&
-    r.jsxs(PortalShell, {
-      who: `${c.title} ${c.lastName}`,
-      sub: `Signed in as ${c.email}`,
-      children: [
-        kids.map((p) => r.jsx(PortalChild, { pupil: p, showSets: !0 }, p.id)),
-        r.jsx(PortalEvening, { contact: c, kids }),
-        sent
-          ? r.jsx("p", { className: "notice", children: "Thank you. The school office will check this and add it to the register." })
-          : form
-            ? r.jsx(PortalAbsenceForm, { contact: c, kids, onDone: () => (setForm(!1), setSent(!0)) })
-            : r.jsx("span", { children: r.jsx("button", { type: "button", className: "btn primary", onClick: () => setForm(!0), children: "Tell the school about an absence" }) }),
-      ],
-    });
-  const pupilEl =
-    me &&
-    r.jsxs(PortalShell, {
-      who: me.firstName,
-      sub: "Signed in with your school Google account",
-      children: [r.jsx(PortalChild, { pupil: me, showSets: !0, pupilView: !0 }), r.jsx("p", { className: "muted small-text", children: "Pupils never see contact details, staff notes or other pupils' information." })],
-    });
+  const parentEl = c && r.jsx(PortalSite, { kind: "parent", who: `${c.title} ${c.lastName}`, sub: `Signed in as ${c.email}`, contact: c, kids }, c.id);
+  const pupilEl = me && r.jsx(PortalSite, { kind: "pupil", who: me.firstName, sub: "Signed in with your school Google account", kids: [me] }, me.id);
   const when = (rep) =>
     `${fmtDay(rep.from)}${rep.to !== rep.from ? ` to ${fmtDay(rep.to)}` : ""}${rep.sessions.length === 1 ? (rep.sessions[0] === "am" ? ", morning" : ", afternoon") : ""}`;
   return r.jsxs("div", {

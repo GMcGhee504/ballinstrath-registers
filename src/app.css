@@ -76,3 +76,91 @@
 .side-nav{gap:10px}
 .nav-here{width:7px;height:7px;border-radius:50%;background:var(--accent)}
 @media (prefers-reduced-motion:reduce){.nav-chevron{transition:none}}
+
+/* ===== Portal as a website (added December 2026)
+   The school's own look (its two brand colours, serif headings), in one light theme like a school website. */
+.portal-full-inner{max-width:1080px}
+.portal-site{--ps-ink:#1d1d24;--ps-muted:#5d5a52;--ps-line:#e4e0d6;--ps-soft:#f3f0ea;background:#fbfaf7;color:var(--ps-ink);border:1px solid #d9d5cc;border-radius:16px;overflow:hidden;box-shadow:0 10px 40px rgba(3,3,39,.12);font-family:var(--font-body)}
+.portal-site button{font:inherit;color:inherit}
+.ps-header{background:var(--pb);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:14px 24px;border-bottom:3px solid var(--pa)}
+.ps-brand{display:flex;align-items:center;gap:14px;background:none;border:0;padding:0;cursor:pointer;text-align:left;color:#fff!important}
+.ps-brand .brand-crest{line-height:0}
+.portal-site .pb-name{display:flex;flex-direction:column;line-height:1.15}
+.portal-site .pb-school{font:600 22px "Cormorant Garamond",Georgia,serif;letter-spacing:.14em;text-transform:uppercase}
+.portal-site .pb-motto{font:italic 500 14px "Cormorant Garamond",Georgia,serif;opacity:.85}
+.ps-nav{display:flex;gap:4px;flex-wrap:wrap}
+.ps-nav button{background:none;border:0;color:rgba(255,255,255,.8)!important;font-weight:700;font-size:14px;padding:8px 12px;border-radius:6px;cursor:pointer}
+.ps-nav button:hover{color:#fff!important;background:rgba(255,255,255,.08)}
+.ps-nav button.on{color:#fff!important;background:rgba(255,255,255,.14);box-shadow:inset 0 -2px 0 var(--pa)}
+.ps-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:28px 28px 6px}
+.ps-hero h3{margin:0;font:600 32px/1.15 "Cormorant Garamond",Georgia,serif;color:var(--pb);text-wrap:balance}
+.ps-hero p{margin:4px 0 0;color:var(--ps-muted);font-size:14px}
+.ps-kids{display:flex;gap:8px;flex-wrap:wrap}
+.ps-kids button{display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;border:1px solid var(--ps-line);border-radius:999px;background:#fff;cursor:pointer}
+.ps-kids button>span:not(.avatar){display:flex;flex-direction:column;line-height:1.15;text-align:left}
+.ps-kids button>span:not(.avatar)>span{font-size:12px;color:var(--ps-muted)}
+.ps-kids button.on{border-color:var(--pb);box-shadow:0 0 0 1px var(--pb)}
+.ps-main{padding:18px 28px 28px}
+.ps-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));grid-auto-flow:dense;gap:14px}
+.ps-tile{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:156px;padding:16px 18px;background:#fff;border:1px solid var(--ps-line);border-top:3px solid var(--pb);border-radius:6px;box-shadow:0 1px 2px rgba(3,3,39,.05);cursor:pointer;text-align:left;transition:transform .12s ease,box-shadow .12s ease}
+.ps-tile:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(3,3,39,.1)}
+.ps-tile:focus-visible,.ps-report-card:focus-visible,.ps-kids button:focus-visible,.ps-nav button:focus-visible{outline:2px solid var(--pa);outline-offset:2px}
+.ps-tile-top{display:flex;align-items:center;gap:8px;color:var(--pb)}
+.ps-icon{width:22px;height:22px;flex:none}
+.ps-tile-label{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ps-muted)}
+.ps-tile-value{font:600 23px/1.2 "Cormorant Garamond",Georgia,serif;color:var(--pb);overflow-wrap:anywhere}
+.ps-tile-detail{font-size:13.5px;color:var(--ps-muted);flex:1}
+.ps-tile-action{font-size:13px;font-weight:700;color:var(--pa);margin-top:auto}
+.ps-feature{border-top-color:var(--pa);background:linear-gradient(180deg,#fff,#fdfbf7)}
+.ps-feature .ps-tile-value{font-size:27px}
+.ps-accent{background:var(--pb);border-color:var(--pb);border-top-color:var(--pa)}
+.ps-accent .ps-tile-top,.ps-accent .ps-tile-label,.ps-accent .ps-tile-value,.ps-accent .ps-tile-action{color:#fff}
+.ps-accent .ps-tile-detail{color:rgba(255,255,255,.82)}
+@media (min-width:760px){.ps-feature{grid-column:span 2}}
+.ps-section{display:flex;flex-direction:column;gap:14px;max-width:780px}
+.ps-back{align-self:flex-start;background:none;border:0;padding:4px 0;cursor:pointer;font-weight:700;font-size:14px;color:var(--pb)!important}
+.ps-card{background:#fff;border:1px solid var(--ps-line);border-top:2px solid var(--pb);border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.ps-card p{margin:0}
+.ps-list{list-style:none;margin:0;padding:0}
+.ps-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee9df;flex-wrap:wrap}
+.ps-list li:last-child{border-bottom:0}
+.ps-list li>span{color:var(--ps-muted)}
+.ps-select{user-select:all}
+.ps-meter-block{display:flex;flex-direction:column;gap:6px}
+.ps-meter-head{display:flex;justify-content:space-between;gap:12px}
+.ps-meter{height:10px;border-radius:5px;background:#eee9df;overflow:hidden}
+.ps-meter span{display:block;height:100%;background:var(--pb);border-radius:0 5px 5px 0}
+.ps-note{font-size:13px;color:#6b675e;margin:0}
+.ps-reports{display:grid;gap:10px}
+.ps-report-card{display:flex;align-items:center;gap:14px;padding:16px 18px;background:#fff;border:1px solid var(--ps-line);border-left:4px solid var(--pa);border-radius:6px;cursor:pointer;text-align:left;transition:box-shadow .12s ease}
+.ps-report-card:hover{box-shadow:0 8px 20px rgba(3,3,39,.1)}
+.ps-report-card .ps-icon{width:30px;height:30px;color:var(--pb)}
+.ps-report-text{display:flex;flex-direction:column;gap:2px}
+.ps-report-text strong{font:600 21px/1.2 "Cormorant Garamond",Georgia,serif;color:var(--pb)}
+.ps-report-text span{font-size:13px;color:var(--ps-muted)}
+.ps-report-card .ps-tile-action{margin:0 0 0 auto}
+.ps-done{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.ps-done strong{font:600 22px "Cormorant Garamond",Georgia,serif;color:var(--pb)}
+.ps-btn{background:var(--pb);color:#fff!important;border:0;border-radius:6px;padding:10px 16px;font-weight:700;cursor:pointer}
+.portal-site .ps-card .portal-card{border:0;padding:0;box-shadow:none;background:none}
+.portal-site .ps-section>.portal-card{background:#fff;border:1px solid var(--ps-line);border-top:2px solid var(--pb);border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.portal-site .portal-card-head strong{font:600 20px "Cormorant Garamond",Georgia,serif;color:var(--pb)}
+.portal-site .btn.primary{background:var(--pb);border-color:var(--pb);color:#fff}
+.portal-site .lunch-opt.on{background:var(--pb);border-color:var(--pb);color:#fff}
+.ps-foot{display:flex;flex-direction:column;gap:4px;text-align:center;padding:16px 28px;border-top:1px solid var(--ps-line);background:var(--ps-soft);font-size:12.5px;color:#6b675e}
+@media (max-width:560px){
+  .ps-header{padding:12px 16px}
+  .ps-nav{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}
+  .ps-nav button{white-space:nowrap}
+  .ps-hero{padding:20px 16px 4px}
+  .ps-hero h3{font-size:26px}
+  .ps-main{padding:12px 16px 20px}
+  .ps-tiles{grid-template-columns:1fr}
+  .ps-tile{min-height:0}
+  .portal-site .pb-school{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){.ps-tile,.ps-report-card{transition:none}.ps-tile:hover{transform:none}}
+
+.ps-paper{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.ps-paper .paper-wrap{width:100%;box-sizing:border-box}
+.ps-section:has(.ps-paper){max-width:none}
