@@ -25,6 +25,10 @@ When publishing, keep the page's `downloads` and `sample` capabilities: they sav
 
 Data is saved in the browser only (`src/store.ts`). A cloud database can replace it later by implementing the same interface.
 
+## Later phases
+
+- Junior School reports. Report writing and the parent portal launch with the Senior School first. Junior School reports need a different set-up: the class teacher writes one report per pupil, not subject teachers by set.
+
 ## Open questions
 
 - What "Home today" should start from each morning: the usual week (current behaviour), the previous school day, or blank. To agree with the school office.
