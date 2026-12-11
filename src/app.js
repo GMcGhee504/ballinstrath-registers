@@ -14499,20 +14499,27 @@ function GroupEditor({ group: g, onClose: close }) {
   const [leaders, setLeaders] = W.useState(g?.tutorIds ?? []);
   const [pupils, setPupils] = W.useState(g?.pupilIds ?? []);
   const [q, setQ] = W.useState("");
-  const [year, setYear] = W.useState("");
   const [err, setErr] = W.useState("");
+  /* Year sections open when the group already has some of that year in it, and stay as the person leaves them */
+  const [openYears, setOpenYears] = W.useState(() => {
+    const has = new Set((g?.pupilIds ?? []).map((id) => d.pupils.find((p) => p.id === id)?.year).filter(Boolean));
+    return new Set([...has]);
+  });
+  const toggleYear = (y) => setOpenYears((x) => {
+    const n = new Set(x);
+    n.has(y) ? n.delete(y) : n.add(y);
+    return n;
+  });
   const staff = activeStaff(d)
     .filter((s) => s.roles.some((rl) => ["teacher", "boarding", "leader"].includes(rl)))
     .sort((a, b) => a.lastName.localeCompare(b.lastName));
   const t = q.trim().toLowerCase();
-  const hits = t ? d.pupils.filter((p) => !pupils.includes(p.id) && (ae(p).toLowerCase().includes(t) || `${p.lastName} ${p.firstName}`.toLowerCase().includes(t))).sort(byPupilName).slice(0, 6) : [];
-  const chosen = pupils.map((id) => d.pupils.find((p) => p.id === id)).filter(Boolean).sort((a, b) => [...Pt, ...Ht].indexOf(a.year) - [...Pt, ...Ht].indexOf(b.year) || byPupilName(a, b));
-  const addYear = () => {
-    if (!year) return;
-    const ids = d.pupils.filter((p) => p.year === year).map((p) => p.id);
-    setPupils((x) => [...new Set([...x, ...ids])]);
-    setYear("");
-  };
+  const matches = (p) => !t || ae(p).toLowerCase().includes(t) || `${p.lastName} ${p.firstName}`.toLowerCase().includes(t);
+  const chosen = pupils.map((id) => d.pupils.find((p) => p.id === id)).filter(Boolean);
+  const chosenSet = new Set(pupils);
+  const flip = (id) => setPupils((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+  const setYearTo = (ids, on) => setPupils((x) => (on ? [...new Set([...x, ...ids])] : x.filter((y) => !ids.includes(y))));
+  const byYear = [...Pt, ...Ht].map((y) => [y, d.pupils.filter((p) => p.year === y).sort(byPupilName)]).filter(([, l]) => l.length);
   const save = () => {
     const clean = name.trim();
     if (!clean) return setErr("Give the group a name.");
@@ -14572,48 +14579,61 @@ function GroupEditor({ group: g, onClose: close }) {
         ),
       }),
       r.jsx("h3", { className: "sub-title", children: `Pupils (${pupils.length})` }),
-      r.jsxs("div", {
-        className: "inline-form",
-        children: [
-          r.jsxs("label", {
-            className: "field grow",
-            children: [
-              r.jsx("span", { className: "field-label", children: "Add a whole year" }),
-              r.jsxs("select", { id: "group-year", value: year, onChange: (e) => setYear(e.target.value), children: [r.jsx("option", { value: "", children: "Choose a year" }), ...[...Pt, ...Ht].map((y) => r.jsx("option", { value: y, children: y }, y))] }),
-            ],
-          }),
-          r.jsx("button", { type: "button", className: "btn", disabled: !year, onClick: addYear, children: "Add year" }),
-        ],
+      r.jsxs("label", {
+        className: "field",
+        children: [r.jsx("span", { className: "field-label", children: "Find a name" }), r.jsx("input", { id: "group-filter", type: "search", value: q, autoComplete: "off", placeholder: "Filters the lists below", onChange: (e) => setQ(e.target.value) })],
       }),
-      r.jsxs("div", {
-        className: "picker",
-        children: [
-          r.jsxs("label", { className: "field", children: [r.jsx("span", { className: "field-label", children: "Add a pupil" }), r.jsx("input", { id: "group-pupil", type: "search", value: q, autoComplete: "off", placeholder: "Start typing a name", onChange: (e) => setQ(e.target.value) })] }),
-          hits.length > 0 &&
-            r.jsx("ul", {
-              className: "picker-list",
-              children: hits.map((p) => r.jsx("li", { children: r.jsxs("button", { type: "button", onClick: () => (setPupils((x) => [...x, p.id]), setQ("")), children: [ae(p), " ", r.jsx("span", { className: "muted mono", children: p.year })] }) }, p.id)),
-            }),
-        ],
-      }),
-      chosen.length > 0 &&
-        r.jsx("ul", {
-          className: "chip-list",
-          children: chosen.map((p) =>
-            r.jsxs(
-              "li",
-              {
-                className: "chip",
-                children: [
-                  r.jsx(rt, { name: ae(p), small: !0 }),
-                  r.jsxs("span", { children: [ae(p), " ", r.jsx("span", { className: "muted mono", children: p.year })] }),
-                  r.jsx("button", { type: "button", className: "chip-remove", "aria-label": `Remove ${ae(p)}`, onClick: () => setPupils((x) => x.filter((y) => y !== p.id)), children: "×" }),
-                ],
-              },
-              p.id,
-            ),
-          ),
+      r.jsx("div", {
+        className: "year-picks",
+        children: byYear.map(([y, list]) => {
+          const shown = list.filter(matches);
+          if (t && !shown.length) return null;
+          const ids = list.map((p) => p.id);
+          const n = ids.filter((id) => chosenSet.has(id)).length;
+          const open = !!t || openYears.has(y);
+          return r.jsxs(
+            "div",
+            {
+              className: `year-pick ${open ? "open" : ""}`,
+              children: [
+                r.jsxs("button", {
+                  type: "button",
+                  className: "year-pick-head",
+                  "aria-expanded": open,
+                  onClick: () => toggleYear(y),
+                  children: [
+                    r.jsx("span", { className: "year-pick-name", children: y }),
+                    r.jsx("span", { className: `year-pick-count ${n ? "some" : ""}`, children: n === ids.length ? `All ${n}` : `${n} of ${ids.length}` }),
+                  ],
+                }),
+                open && r.jsxs(r.Fragment, { children: [
+                !t && r.jsxs("div", {
+                  className: "year-pick-tools",
+                  children: [
+                    r.jsx("button", { type: "button", className: "btn small", disabled: n === ids.length, onClick: () => setYearTo(ids, !0), children: `All of ${y}` }),
+                    r.jsx("button", { type: "button", className: "btn small ghost", disabled: n === 0, onClick: () => setYearTo(ids, !1), children: "None" }),
+                  ],
+                }),
+                r.jsx("div", {
+                  className: "check-grid",
+                  children: shown.map((p) =>
+                    r.jsxs(
+                      "label",
+                      {
+                        className: "check",
+                        children: [r.jsx("input", { type: "checkbox", checked: chosenSet.has(p.id), onChange: () => flip(p.id) }), r.jsx("span", { children: `${p.firstName} ${p.lastName}` })],
+                      },
+                      p.id,
+                    ),
+                  ),
+                }),
+                ] }),
+              ],
+            },
+            y,
+          );
         }),
+      }),
       chosen.length > 1 && r.jsx("span", { children: r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setPupils([]), children: "Remove all pupils" }) }),
       err && r.jsx("p", { className: "error", role: "alert", children: err }),
     ],
