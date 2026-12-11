@@ -208,3 +208,12 @@
 .year-pick-count.some{color:var(--accent)}
 .year-pick-tools{display:flex;gap:6px;padding:0 12px 8px}
 .year-pick .check-grid{padding:0 12px 12px}
+
+/* Subject choices grid */
+.choice-wrap{max-height:70vh;overflow:auto}
+.choice-table th.choice-col{vertical-align:bottom;text-align:center;padding:8px 4px;min-width:44px}
+.choice-table th.choice-col span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;text-transform:none;letter-spacing:0;font-size:12.5px}
+.choice-table td.choice-col{text-align:center;padding:4px}
+.choice-table thead th{position:sticky;top:0;z-index:1}
+.choice-table th.choice-name{white-space:nowrap;font-weight:400;text-transform:none;letter-spacing:0;font-size:var(--step-0);color:var(--fg);background:var(--surface)!important;position:sticky;left:0;z-index:1}
+.choice-totals th,.choice-totals td{background:var(--surface-2);font-weight:700}

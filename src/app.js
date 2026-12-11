@@ -18233,6 +18233,7 @@ function SetStatus({ set: s }) {
 
 function SetPanel({ set: s, onClose: close }) {
   const { data: d, update, user, can, toast } = ge();
+  const [setupOpen, setSetupOpen] = W.useState(!1);
   const editable =
     s.source === "choices" && (s.teacherIds.includes(user.id) || can("office"));
   const [sel, setSel] = W.useState(() => new Set(s.pupilIds));
@@ -18302,6 +18303,7 @@ function SetPanel({ set: s, onClose: close }) {
       p.id,
     );
   const sub = d.subjects.find((x) => x.id === s.subjectId);
+  if (setupOpen) return r.jsx(SetEditor, { set: d.sets.find((x) => x.id === s.id) ?? s, onClose: () => setSetupOpen(!1) });
   return r.jsxs(Qt, {
     title: s.name,
     onClose: close,
@@ -18320,6 +18322,7 @@ function SetPanel({ set: s, onClose: close }) {
         })
       : null,
     children: [
+      can("sets") && r.jsx("span", { children: r.jsx("button", { type: "button", className: "btn small", onClick: () => setSetupOpen(!0), children: "Change name or teachers" }) }),
       r.jsxs("p", {
         className: "muted",
         children: [setTeachers(d, s) || "No teacher set", " · ", setPupils(d, s).length, " pupils · ", r.jsx(SetStatus, { set: s })],
@@ -18419,9 +18422,311 @@ function SetCard({ set: s, onOpen }) {
   );
 }
 
+/* ===== Setting up sets and subject choices (added December 2026) =====
+   Senior leaders (the "sets" permission) add sets, choose their teachers, and enter or import
+   pupils' subject choices. S1 and S2 sets, and English and Maths in S3 to S6, follow the
+   registration group. Other sets start from subject choices and go to the teacher to check. */
+const CHOICE_YEARS = ["S3", "S4", "S5", "S6"];
+function followsGroup(d, year, subjectId) {
+  const sub = (d.subjects ?? []).find((s) => s.id === subjectId);
+  return !CHOICE_YEARS.includes(year) || !!sub?.core;
+}
+function draftFromChoices(d, year, subjectId, exceptSetId) {
+  const ch = d.subjectChoices ?? {};
+  const taken = new Set((d.sets ?? []).filter((o) => o.id !== exceptSetId && o.source === "choices" && o.year === year && o.subjectId === subjectId).flatMap((o) => o.pupilIds));
+  return d.pupils.filter((p) => p.year === year && (ch[p.id] ?? []).includes(subjectId) && !taken.has(p.id)).map((p) => p.id);
+}
+function SetEditor({ set: s, onClose: close }) {
+  const { data: d, update, user, toast } = ge();
+  const isNew = !s;
+  const subjects = [...(d.subjects ?? [])].sort((a, b) => subjectOrder(a.id) - subjectOrder(b.id) || a.name.localeCompare(b.name));
+  const [subjectId, setSubjectId] = W.useState(s?.subjectId ?? "");
+  const [year, setYear] = W.useState(s?.year ?? "S3");
+  const [name, setName] = W.useState(s?.name ?? "");
+  const [teachers, setTeachers] = W.useState(s?.teacherIds ?? []);
+  const [err, setErr] = W.useState("");
+  const subj = subjects.find((x) => x.id === subjectId);
+  const group = followsGroup(d, year, subjectId);
+  const regGroup = d.groups.find((g) => g.kind === "registration" && g.name === year);
+  const siblings = (d.sets ?? []).filter((o) => o.id !== s?.id && o.year === year && o.subjectId === subjectId);
+  const suggestedName = subj ? `${year} ${subj.name}${siblings.length ? ` ${String.fromCharCode(65 + siblings.length)}` : ""}` : "";
+  const draft = isNew && subj && !group ? draftFromChoices(d, year, subjectId) : [];
+  const staff = activeStaff(d)
+    .filter((x) => x.roles.includes("teacher"))
+    .sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const save = () => {
+    if (!subjectId) return setErr("Choose a subject.");
+    if (isNew && group && siblings.length) return setErr(`${siblings[0].name} already covers everyone in ${year}, because ${subj.name} in ${year} follows the registration group. Change its teachers instead.`);
+    const clean = (name || suggestedName).trim();
+    if ((d.sets ?? []).some((o) => o.id !== s?.id && o.name.toLowerCase() === clean.toLowerCase())) return setErr("There's already a set with that name.");
+    const at = new Date().toISOString().slice(0, 19);
+    if (isNew) {
+      const rec = group
+        ? { id: `set-${Date.now().toString(36)}`, name: clean, year, subjectId, teacherIds: teachers, source: "group", groupId: regGroup?.id ?? "", pupilIds: [], status: "automatic" }
+        : { id: `set-${Date.now().toString(36)}`, name: clean, year, subjectId, teacherIds: teachers, source: "choices", pupilIds: draft, status: "to-check" };
+      update((x) => ({ ...x, sets: [...(x.sets ?? []), rec], peopleLog: [...(x.peopleLog ?? []), { at, by: user.id, field: "Set added", from: "", to: clean }] }));
+      toast(group ? `Added ${clean}. It follows ${year}'s registration group.` : `Added ${clean} with ${draft.length} pupils from their choices. ${teachers.length ? "It's waiting for the teacher to check." : "Choose a teacher so it can be checked."}`);
+    } else {
+      update((x) => ({ ...x, sets: x.sets.map((o) => (o.id === s.id ? { ...o, name: clean, teacherIds: teachers } : o)), peopleLog: [...(x.peopleLog ?? []), { at, by: user.id, field: "Set changed", from: s.name, to: clean }] }));
+      toast(`Saved ${clean}`);
+    }
+    close();
+  };
+  const remove = () => {
+    update((x) => ({ ...x, sets: x.sets.filter((o) => o.id !== s.id), peopleLog: [...(x.peopleLog ?? []), { at: new Date().toISOString().slice(0, 19), by: user.id, field: "Set removed", from: s.name, to: "" }] }));
+    toast(`Removed ${s.name}`);
+    close();
+  };
+  return r.jsxs(Qt, {
+    title: isNew ? "Add a set" : `Edit ${s.name}`,
+    onClose: close,
+    footer: r.jsxs(r.Fragment, {
+      children: [
+        !isNew && r.jsx(gl, { label: "Remove set", confirmLabel: "Yes, remove it", onConfirm: remove, danger: !0 }),
+        r.jsx("span", { className: "spacer" }),
+        r.jsx("button", { type: "button", className: "btn ghost", onClick: close, children: "Cancel" }),
+        r.jsx("button", { type: "button", className: "btn primary", onClick: save, children: isNew ? "Add set" : "Save changes" }),
+      ],
+    }),
+    children: [
+      r.jsxs("div", {
+        className: "roll-fields",
+        children: [
+          r.jsxs("label", {
+            className: "field",
+            children: [
+              r.jsx("span", { className: "field-label", children: "Subject" }),
+              r.jsxs("select", { id: "set-subject", value: subjectId, disabled: !isNew, onChange: (e) => setSubjectId(e.target.value), children: [r.jsx("option", { value: "", children: "Choose a subject" }), ...subjects.map((x) => r.jsx("option", { value: x.id, children: x.name }, x.id))] }),
+            ],
+          }),
+          r.jsxs("label", {
+            className: "field",
+            children: [r.jsx("span", { className: "field-label", children: "Year" }), r.jsx("select", { id: "set-year", value: year, disabled: !isNew, onChange: (e) => setYear(e.target.value), children: Ht.map((y) => r.jsx("option", { value: y, children: y }, y)) })],
+          }),
+        ],
+      }),
+      r.jsxs("label", {
+        className: "field",
+        children: [r.jsx("span", { className: "field-label", children: "Name" }), r.jsx("input", { id: "set-name", value: name, placeholder: suggestedName || "For example S4 Biology B", onChange: (e) => setName(e.target.value) })],
+      }),
+      subj &&
+        r.jsx("p", {
+          className: "notice",
+          children: group
+            ? `${subj.name} in ${year} follows the registration group, so everyone in ${year} is on this set automatically.`
+            : isNew
+              ? `${draft.length === 1 ? `1 ${year} pupil chose ${subj.name} and isn't` : `${draft.length} ${year} pupils chose ${subj.name} and aren't`} on another ${subj.name} set. They start on this list, and the teacher then checks it.${siblings.length ? " Splitting a subject into more sets? Move pupils between lists from each set's own page." : ""}`
+              : "Change who is on the list from the set's own page.",
+        }),
+      r.jsx("h3", { className: "sub-title", children: `Taught by (${teachers.length})` }),
+      r.jsx("div", {
+        className: "check-grid",
+        children: staff.map((x) =>
+          r.jsxs(
+            "label",
+            {
+              className: "check",
+              children: [r.jsx("input", { type: "checkbox", checked: teachers.includes(x.id), onChange: () => setTeachers((t) => (t.includes(x.id) ? t.filter((y) => y !== x.id) : [...t, x.id])) }), r.jsx("span", { children: `${x.title} ${x.lastName}` })],
+            },
+            x.id,
+          ),
+        ),
+      }),
+      err && r.jsx("p", { className: "error", role: "alert", children: err }),
+    ],
+  });
+}
+
+/* Reads an options spreadsheet: first name, last name, year, then any columns of subject names */
+function parseOptionsCsv(text) {
+  const rows = [];
+  for (const line of text.replace(/^﻿/, "").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const cells = [];
+    let cur = "",
+      quoted = !1;
+    for (let k = 0; k < line.length; k++) {
+      const c = line[k];
+      if (quoted) c === '"' ? (line[k + 1] === '"' ? ((cur += '"'), k++) : (quoted = !1)) : (cur += c);
+      else if (c === '"') quoted = !0;
+      else if (c === "," || c === "\t") cells.push(cur), (cur = "");
+      else cur += c;
+    }
+    cells.push(cur);
+    rows.push(cells.map((x) => x.trim()));
+  }
+  return rows;
+}
+function readChoices(d, text) {
+  const rows = parseOptionsCsv(text);
+  if (!rows.length) return { changes: [], errors: ["Paste the spreadsheet or choose a file first."] };
+  const head = rows[0].map((h) => h.toLowerCase().replace(/[^a-z]/g, ""));
+  const fi = head.findIndex((h) => h === "firstname" || h === "forename"),
+    li = head.findIndex((h) => h === "lastname" || h === "surname"),
+    yi = head.findIndex((h) => h === "year");
+  if (fi < 0 || li < 0) return { changes: [], errors: ["The first row needs columns called first_name and last_name (year is optional). The other columns hold subject names."] };
+  const subjectCols = head.map((_, k) => k).filter((k) => ![fi, li, yi].includes(k));
+  const subjByName = new Map((d.subjects ?? []).flatMap((x) => [[x.name.toLowerCase(), x.id], [x.id, x.id]]));
+  const changes = [],
+    errors = [];
+  rows.slice(1).forEach((cells, n) => {
+    const line = n + 2;
+    const first = (cells[fi] ?? "").toLowerCase(),
+      last = (cells[li] ?? "").toLowerCase(),
+      yr = (cells[yi] ?? "").toUpperCase();
+    const p = d.pupils.find((x) => x.firstName.toLowerCase() === first && x.lastName.toLowerCase() === last && (yi < 0 || !yr || x.year === yr));
+    if (!p) return errors.push(`Row ${line}: no pupil called ${cells[fi]} ${cells[li]}${yr ? ` in ${yr}` : ""}.`);
+    const ids = [],
+      unknown = [];
+    for (const k of subjectCols) {
+      const v = (cells[k] ?? "").trim();
+      if (!v) continue;
+      const id = subjByName.get(v.toLowerCase());
+      id ? ids.includes(id) || ids.push(id) : unknown.push(v);
+    }
+    if (unknown.length) errors.push(`Row ${line}: ${unknown.map((u) => `"${u}"`).join(", ")} ${unknown.length === 1 ? "isn't a subject" : "aren't subjects"} here. Add ${unknown.length === 1 ? "it" : "them"} below, or fix the spelling.`);
+    changes.push({ pupil: p, subjects: ids });
+  });
+  return { changes, errors };
+}
+
+function SubjectChoices({ onBack }) {
+  const { data: d, update, user, toast } = ge();
+  const [year, setYear] = W.useState("S4");
+  const [text, setText] = W.useState("");
+  const [preview, setPreview] = W.useState(null);
+  const [newSubject, setNewSubject] = W.useState("");
+  const ch = d.subjectChoices ?? {};
+  const subjects = [...(d.subjects ?? [])].filter((x) => !x.core).sort((a, b) => subjectOrder(a.id) - subjectOrder(b.id) || a.name.localeCompare(b.name));
+  const pupils = d.pupils.filter((p) => p.year === year).sort(byPupilName);
+  const expected = ELECTIVES_BY_YEAR[year] ?? 0;
+  const flip = (p, sid) => {
+    const mine = ch[p.id] ?? [];
+    const next = mine.includes(sid) ? mine.filter((x) => x !== sid) : [...mine, sid];
+    update((x) => ({ ...x, subjectChoices: { ...(x.subjectChoices ?? {}), [p.id]: next } }));
+  };
+  const check = (t) => (setText(t), setPreview(t.trim() ? readChoices(d, t) : null));
+  const onFile = (f) => {
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => check(String(rd.result ?? ""));
+    rd.readAsText(f);
+  };
+  const apply = () => {
+    update((x) => {
+      const next = { ...(x.subjectChoices ?? {}) };
+      for (const c of preview.changes) next[c.pupil.id] = c.subjects;
+      return { ...x, subjectChoices: next, peopleLog: [...(x.peopleLog ?? []), { at: new Date().toISOString().slice(0, 19), by: user.id, field: "Subject choices imported", from: "", to: `${preview.changes.length} pupils` }] };
+    });
+    toast(`Choices updated for ${preview.changes.length} pupils. Check Pupils to sort out on the Sets page.`);
+    setPreview(null);
+    setText("");
+  };
+  const addSubject = () => {
+    const nm = newSubject.trim();
+    if (!nm) return;
+    const id = nm.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if ((d.subjects ?? []).some((x) => x.id === id || x.name.toLowerCase() === nm.toLowerCase())) return toast(`${nm} is already a subject`);
+    update((x) => ({ ...x, subjects: [...(x.subjects ?? []), { id, name: nm, core: !1 }] }));
+    setNewSubject("");
+    toast(`Added ${nm}`);
+  };
+  return r.jsxs("div", {
+    className: "stack",
+    children: [
+      r.jsx("button", { type: "button", className: "btn ghost small back", onClick: onBack, children: "← Sets" }),
+      r.jsx(jt, { title: "Subject choices", summary: "What each S3 to S6 pupil has chosen, besides English and Maths. Sets are drafted from these, and the Sets page flags anyone whose list doesn't match." }),
+      r.jsxs("section", {
+        className: "card",
+        children: [
+          r.jsxs("div", {
+            className: "card-head",
+            children: [
+              r.jsx("h2", { className: "section-title", children: "Choices by year" }),
+              r.jsx("div", { className: "segmented", role: "group", "aria-label": "Year", children: CHOICE_YEARS.map((y) => r.jsx("button", { type: "button", className: y === year ? "seg active" : "seg", "aria-pressed": y === year, onClick: () => setYear(y), children: y }, y)) }),
+            ],
+          }),
+          r.jsx("p", { className: "muted small-text", children: `${year} pupils choose ${expected} subjects. Counts that don't match are marked. Changes save as you tick.` }),
+          r.jsx("div", {
+            className: "table-wrap choice-wrap",
+            children: r.jsxs("table", {
+              className: "table compact choice-table",
+              children: [
+                r.jsx("thead", { children: r.jsxs("tr", { children: [r.jsx("th", { scope: "col", children: "Pupil" }), ...subjects.map((x) => r.jsx("th", { scope: "col", className: "choice-col", children: r.jsx("span", { children: x.name }) }, x.id)), r.jsx("th", { scope: "col", className: "num", children: "Total" })] }) }),
+                r.jsxs("tbody", {
+                  children: [
+                    ...pupils.map((p) => {
+                      const mine = ch[p.id] ?? [];
+                      const n = subjects.filter((x) => mine.includes(x.id)).length;
+                      return r.jsxs(
+                        "tr",
+                        {
+                          children: [
+                            r.jsx("th", { scope: "row", className: "choice-name", children: `${p.lastName}, ${p.firstName}` }),
+                            ...subjects.map((x) => r.jsx("td", { className: "choice-col", children: r.jsx("input", { type: "checkbox", checked: mine.includes(x.id), "aria-label": `${ae(p)}: ${x.name}`, onChange: () => flip(p, x.id) }) }, x.id)),
+                            r.jsx("td", { className: "num", children: r.jsx("span", { className: n === expected ? "mono" : "pill warn", children: n }) }),
+                          ],
+                        },
+                        p.id,
+                      );
+                    }),
+                    r.jsxs("tr", { className: "choice-totals", children: [r.jsx("th", { scope: "row", children: "Pupils" }), ...subjects.map((x) => r.jsx("td", { className: "choice-col mono", children: pupils.filter((p) => (ch[p.id] ?? []).includes(x.id)).length }, x.id)), r.jsx("td", {})] }),
+                  ],
+                }),
+              ],
+            }),
+          }),
+        ],
+      }),
+      r.jsxs("section", {
+        className: "card",
+        children: [
+          r.jsx("h2", { className: "section-title", children: "Import from the options spreadsheet" }),
+          r.jsxs("p", { className: "muted small-text", children: ["Save it as CSV with columns ", r.jsx("span", { className: "mono", children: "first_name, last_name, year" }), ", then one column per choice holding the subject's name (for example Biology). Each pupil in the file has their choices replaced; everyone else is left alone."] }),
+          r.jsxs("div", {
+            className: "import-row",
+            children: [
+              r.jsxs("label", { className: "btn", children: ["Choose CSV file", r.jsx("input", { type: "file", accept: ".csv,text/csv,text/plain", className: "visually-hidden", onChange: (e) => onFile(e.target.files?.[0]) })] }),
+              r.jsx("button", { type: "button", className: "btn ghost", onClick: () => check(`first_name,last_name,year,choice_1,choice_2,choice_3,choice_4,choice_5\n${pupils.slice(0, 2).map((p) => `${p.firstName},${p.lastName},${p.year},Biology,Chemistry,History,Art and Design,Computing Science`).join("\n")}`), children: "Try a sample" }),
+            ],
+          }),
+          r.jsxs("label", { className: "field", children: [r.jsx("span", { className: "field-label", children: "Or paste it here" }), r.jsx("textarea", { id: "choices-import", rows: 4, className: "mono", value: text, onChange: (e) => check(e.target.value) })] }),
+          preview &&
+            r.jsxs("div", {
+              className: "preview",
+              "aria-live": "polite",
+              children: [
+                r.jsx("p", { children: r.jsx("strong", { children: `${preview.changes.length} pupil${preview.changes.length === 1 ? "" : "s"} to update` }) }),
+                preview.errors.length > 0 && r.jsxs("div", { className: "error-list", children: [r.jsx("p", { className: "strong", children: "Check these:" }), r.jsx("ul", { children: preview.errors.slice(0, 12).map((e) => r.jsx("li", { children: e }, e)) })] }),
+                r.jsx("button", { type: "button", className: "btn primary", disabled: !preview.changes.length, onClick: apply, children: `Update ${preview.changes.length} pupil${preview.changes.length === 1 ? "" : "s"}` }),
+              ],
+            }),
+        ],
+      }),
+      r.jsxs("section", {
+        className: "card",
+        children: [
+          r.jsx("h2", { className: "section-title", children: "Subjects" }),
+          r.jsx("p", { className: "muted small-text", children: (d.subjects ?? []).map((x) => x.name).join(", ") }),
+          r.jsxs("div", {
+            className: "inline-form",
+            children: [
+              r.jsxs("label", { className: "field grow", children: [r.jsx("span", { className: "field-label", children: "Add a subject" }), r.jsx("input", { id: "new-subject", value: newSubject, placeholder: "For example Graphic Communication", onChange: (e) => setNewSubject(e.target.value) })] }),
+              r.jsx("button", { type: "button", className: "btn primary", disabled: !newSubject.trim(), onClick: addSubject, children: "Add subject" }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
 function SetsPage() {
   const { data: d, user, can } = ge();
   const [open, setOpen] = W.useState(null);
+  const [setupEdit, setSetupEdit] = W.useState(null);
+  const [choicesView, setChoicesView] = W.useState(!1);
+  const canSetUp = can("sets");
   const [year, setYear] = W.useState("all");
   const [status, setStatus] = W.useState("all");
   const sets = [...(d.sets ?? [])].sort(setOrder);
@@ -18434,6 +18739,7 @@ function SetsPage() {
     (s) => (year === "all" || s.year === year) && (status === "all" || s.status === status),
   );
   const current = sets.find((s) => s.id === open) ?? null;
+  if (choicesView) return r.jsx(SubjectChoices, { onBack: () => setChoicesView(!1) });
   const problemText = {
     missing: "chose this subject but isn't on the list",
     extra: "is on the list but didn't choose this subject",
@@ -18446,7 +18752,11 @@ function SetsPage() {
         title: "Sets",
         summary:
           "S1 and S2 sets follow the registration group, and so do English and Maths in S3 to S6. Other senior sets are drafted from pupils' subject choices, then each teacher checks their own lists.",
+        actions:
+          canSetUp &&
+          r.jsxs("div", { className: "page-actions", children: [r.jsx("button", { type: "button", className: "btn", onClick: () => setChoicesView(!0), children: "Subject choices" }), r.jsx("button", { type: "button", className: "btn primary", onClick: () => setSetupEdit("new"), children: "Add a set" })] }),
       }),
+      setupEdit && r.jsx(SetEditor, { set: setupEdit === "new" ? null : setupEdit, onClose: () => setSetupEdit(null) }),
       mine.length > 0 &&
         r.jsxs("section", {
           className: "stack-tight",
@@ -19310,21 +19620,24 @@ const PERMS = [
   ["kitchen", "Kitchen", "Set the weekly menu and see lunch numbers and dietary needs"],
   ["evenings", "Run parents' evenings", "Set up evenings, book for families and download schedules"],
   ["reportsAdmin", "Manage reports", "Open and close reports, choose proofreaders, publish to parents"],
+  ["sets", "Set up sets and subject choices", "Add sets, choose their teachers, and enter or import subject choices"],
   ["branding", "Branding", "Set the crest, colours and contact details families see"],
   ["importData", "Import and export", "Bulk imports from spreadsheets and data exports"],
   ["rollover", "Year-end rollover", "Move everyone up a year"],
   ["setup", "Settings and access", "Change settings, codes and this table"],
 ];
+/* Permissions administrators don't get automatically: welfare notes, and setting up sets (senior leaders) */
+const ADMIN_OPT_IN = ["welfare", "sets"];
 const PERM_ROLES = ["teacher", "boarding", "office", "leader", "welfare", "kitchen", "it", "admin"];
 const DEFAULT_PERMS = {
   teacher: [],
   boarding: ["browse", "boarding", "contacts"],
   office: ["browse", "office", "boarding", "contacts", "editPupils", "editStaff", "kitchen", "reportsAdmin", "evenings", "branding", "importData", "rollover"],
-  leader: ["browse", "office", "boarding", "contacts", "reportsAdmin", "evenings"],
+  leader: ["browse", "office", "boarding", "contacts", "reportsAdmin", "evenings", "sets"],
   kitchen: ["kitchen"],
   welfare: ["browse", "welfare"],
   it: ["browse", "editStaff", "sar", "importData", "setup"],
-  admin: PERMS.map((p) => p[0]).filter((k) => k !== "welfare"),
+  admin: PERMS.map((p) => p[0]).filter((k) => !ADMIN_OPT_IN.includes(k)),
 };
 function permKey(x) {
   if (x === "daySheet") return "boarding";
@@ -19346,7 +19659,7 @@ function canDo(d, user, x) {
   if (x === "evening") return eveningVisible(d, user);
   const k = permKey(x);
   const table = d.permissions ?? DEFAULT_PERMS;
-  return user.roles.some((rl) => (rl === "admin" && k !== "welfare") || (table[rl] ?? DEFAULT_PERMS[rl] ?? []).includes(k));
+  return user.roles.some((rl) => (rl === "admin" && !ADMIN_OPT_IN.includes(k)) || (table[rl] ?? DEFAULT_PERMS[rl] ?? []).includes(k));
 }
 
 function IdleGuard({ minutes, onTimeout, warn }) {
@@ -19417,7 +19730,7 @@ function AccessPage() {
                     children: [
                       r.jsxs("th", { scope: "row", className: "perm-name", children: [r.jsx("strong", { children: label }), r.jsx("span", { className: "muted small-text", children: hint })] }),
                       ...PERM_ROLES.map((rl) => {
-                        const locked = rl === "admin" && k !== "welfare";
+                        const locked = rl === "admin" && !ADMIN_OPT_IN.includes(k);
                         const on = locked || (table[rl] ?? []).includes(k);
                         return r.jsx(
                           "td",
