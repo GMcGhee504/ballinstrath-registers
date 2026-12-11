@@ -14483,9 +14483,146 @@ function Gm({ data: i, pupil: o }) {
     ),
   });
 }
+/* ===== Adding and editing activity groups (added December 2026) =====
+   Registration groups follow the year groups and come from the rollover, so only activity
+   groups (clubs, teams, ensembles) are added here. */
+function canAddGroups(can, user) {
+  return can("editPupils") || user.roles.includes("leader");
+}
+function canEditGroup(can, user, g) {
+  return g.kind === "activity" && (canAddGroups(can, user) || g.tutorIds.includes(user.id));
+}
+function GroupEditor({ group: g, onClose: close }) {
+  const { data: d, update, user, can, toast } = ge();
+  const isNew = !g;
+  const [name, setName] = W.useState(g?.name ?? "");
+  const [leaders, setLeaders] = W.useState(g?.tutorIds ?? []);
+  const [pupils, setPupils] = W.useState(g?.pupilIds ?? []);
+  const [q, setQ] = W.useState("");
+  const [year, setYear] = W.useState("");
+  const [err, setErr] = W.useState("");
+  const staff = activeStaff(d)
+    .filter((s) => s.roles.some((rl) => ["teacher", "boarding", "leader"].includes(rl)))
+    .sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const t = q.trim().toLowerCase();
+  const hits = t ? d.pupils.filter((p) => !pupils.includes(p.id) && (ae(p).toLowerCase().includes(t) || `${p.lastName} ${p.firstName}`.toLowerCase().includes(t))).sort(byPupilName).slice(0, 6) : [];
+  const chosen = pupils.map((id) => d.pupils.find((p) => p.id === id)).filter(Boolean).sort((a, b) => [...Pt, ...Ht].indexOf(a.year) - [...Pt, ...Ht].indexOf(b.year) || byPupilName(a, b));
+  const addYear = () => {
+    if (!year) return;
+    const ids = d.pupils.filter((p) => p.year === year).map((p) => p.id);
+    setPupils((x) => [...new Set([...x, ...ids])]);
+    setYear("");
+  };
+  const save = () => {
+    const clean = name.trim();
+    if (!clean) return setErr("Give the group a name.");
+    if (d.groups.some((x) => x.id !== g?.id && x.name.toLowerCase() === clean.toLowerCase())) return setErr("There's already a group with that name.");
+    const years = [...new Set(chosen.map((p) => p.year))];
+    const dept = years.length && years.every((y) => Pt.includes(y)) ? "junior" : years.length && years.every((y) => Ht.includes(y)) ? "senior" : null;
+    const rec = { ...(g ?? { id: `grp-${Date.now().toString(36)}`, kind: "activity" }), name: clean, tutorIds: leaders, pupilIds: pupils, departmentId: dept };
+    update((x) => ({
+      ...x,
+      groups: isNew ? [...x.groups, rec] : x.groups.map((y) => (y.id === rec.id ? rec : y)),
+      peopleLog: [...(x.peopleLog ?? []), { at: new Date().toISOString().slice(0, 19), by: user.id, field: isNew ? "Group added" : "Group changed", from: "", to: clean }],
+    }));
+    toast(isNew ? `Added ${clean}` : `Saved ${clean}`);
+    close();
+  };
+  const remove = () => {
+    update((x) => ({
+      ...x,
+      groups: x.groups.filter((y) => y.id !== g.id),
+      peopleLog: [...(x.peopleLog ?? []), { at: new Date().toISOString().slice(0, 19), by: user.id, field: "Group removed", from: g.name, to: "" }],
+    }));
+    toast(`Removed ${g.name}. Pupils stay on the roll.`);
+    close();
+  };
+  return r.jsxs(Qt, {
+    title: isNew ? "Add a group" : `Edit ${g.name}`,
+    onClose: close,
+    footer: r.jsxs(r.Fragment, {
+      children: [
+        !isNew && canAddGroups(can, user) && r.jsx(gl, { label: "Remove group", confirmLabel: "Yes, remove it", onConfirm: remove, danger: !0 }),
+        r.jsx("span", { className: "spacer" }),
+        r.jsx("button", { type: "button", className: "btn ghost", onClick: close, children: "Cancel" }),
+        r.jsx("button", { type: "button", className: "btn primary", onClick: save, children: isNew ? "Add group" : "Save changes" }),
+      ],
+    }),
+    children: [
+      r.jsx("p", { className: "muted small-text", children: "For clubs, teams, ensembles and anything else that mixes pupils. Use a group to add pupils to an event in one go." }),
+      r.jsxs("label", {
+        className: "field",
+        children: [r.jsx("span", { className: "field-label", children: "Name" }), r.jsx("input", { id: "group-name", value: name, placeholder: "For example U14 Rugby or Debating Society", onChange: (e) => setName(e.target.value) })],
+      }),
+      r.jsx("h3", { className: "sub-title", children: `Led by (${leaders.length})` }),
+      r.jsx("div", {
+        className: "check-grid",
+        children: staff.map((s) =>
+          r.jsxs(
+            "label",
+            {
+              className: "check",
+              children: [
+                r.jsx("input", { type: "checkbox", checked: leaders.includes(s.id), onChange: () => setLeaders((x) => (x.includes(s.id) ? x.filter((y) => y !== s.id) : [...x, s.id])) }),
+                r.jsx("span", { children: `${s.title} ${s.lastName}` }),
+              ],
+            },
+            s.id,
+          ),
+        ),
+      }),
+      r.jsx("h3", { className: "sub-title", children: `Pupils (${pupils.length})` }),
+      r.jsxs("div", {
+        className: "inline-form",
+        children: [
+          r.jsxs("label", {
+            className: "field grow",
+            children: [
+              r.jsx("span", { className: "field-label", children: "Add a whole year" }),
+              r.jsxs("select", { id: "group-year", value: year, onChange: (e) => setYear(e.target.value), children: [r.jsx("option", { value: "", children: "Choose a year" }), ...[...Pt, ...Ht].map((y) => r.jsx("option", { value: y, children: y }, y))] }),
+            ],
+          }),
+          r.jsx("button", { type: "button", className: "btn", disabled: !year, onClick: addYear, children: "Add year" }),
+        ],
+      }),
+      r.jsxs("div", {
+        className: "picker",
+        children: [
+          r.jsxs("label", { className: "field", children: [r.jsx("span", { className: "field-label", children: "Add a pupil" }), r.jsx("input", { id: "group-pupil", type: "search", value: q, autoComplete: "off", placeholder: "Start typing a name", onChange: (e) => setQ(e.target.value) })] }),
+          hits.length > 0 &&
+            r.jsx("ul", {
+              className: "picker-list",
+              children: hits.map((p) => r.jsx("li", { children: r.jsxs("button", { type: "button", onClick: () => (setPupils((x) => [...x, p.id]), setQ("")), children: [ae(p), " ", r.jsx("span", { className: "muted mono", children: p.year })] }) }, p.id)),
+            }),
+        ],
+      }),
+      chosen.length > 0 &&
+        r.jsx("ul", {
+          className: "chip-list",
+          children: chosen.map((p) =>
+            r.jsxs(
+              "li",
+              {
+                className: "chip",
+                children: [
+                  r.jsx(rt, { name: ae(p), small: !0 }),
+                  r.jsxs("span", { children: [ae(p), " ", r.jsx("span", { className: "muted mono", children: p.year })] }),
+                  r.jsx("button", { type: "button", className: "chip-remove", "aria-label": `Remove ${ae(p)}`, onClick: () => setPupils((x) => x.filter((y) => y !== p.id)), children: "×" }),
+                ],
+              },
+              p.id,
+            ),
+          ),
+        }),
+      chosen.length > 1 && r.jsx("span", { children: r.jsx("button", { type: "button", className: "btn small ghost", onClick: () => setPupils([]), children: "Remove all pupils" }) }),
+      err && r.jsx("p", { className: "error", role: "alert", children: err }),
+    ],
+  });
+}
 function Ym() {
-  const { data: i } = ge(),
+  const { data: i, can: __can, user: __user } = ge(),
     [o, u] = W.useState(null),
+    [__editing, __setEditing] = W.useState(null),
     c = i.groups.find((m) => m.id === o) ?? null,
     f = [...Pt, ...Ht],
     p = (m) => {
@@ -14525,6 +14662,7 @@ function Ym() {
         title: "Groups",
         summary:
           "Registration groups take the morning and afternoon registers. Activity groups can mix pupils from both schools.",
+        actions: canAddGroups(__can, __user) && r.jsx("button", { type: "button", className: "btn primary", onClick: () => __setEditing("new"), children: "Add a group" }),
       }),
       i.departments.map((m) =>
         r.jsxs(
@@ -14559,12 +14697,16 @@ function Ym() {
             className: "group-grid",
             children: i.groups.filter((m) => m.kind === "activity").map(p),
           }),
+          r.jsx("p", { className: "muted small-text", children: "Registration groups follow the year groups and move up at the end-of-year rollover, so they aren't added here." }),
         ],
       }),
+      __editing && r.jsx(GroupEditor, { group: __editing === "new" ? null : __editing, onClose: () => __setEditing(null) }),
       c &&
+        !__editing &&
         r.jsxs(Qt, {
           title: c.name,
           onClose: () => u(null),
+          footer: canEditGroup(__can, __user, c) && r.jsxs(r.Fragment, { children: [r.jsx("span", { className: "spacer" }), r.jsx("button", { type: "button", className: "btn primary", onClick: () => (__setEditing(c), u(null)), children: "Edit group" })] }),
           children: [
             r.jsxs("p", {
               className: "muted",
